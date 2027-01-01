@@ -4,6 +4,13 @@ dist/
 *.pdb
 *.ilk
 *.obj
+*.o
+*.app/
+*.dmg
+
+# Linux/macOS static libs are compiled locally on demand via scripts/build_vendor.sh
+vendor/lib/linux/*.a
+vendor/lib/macos/*.a
 
 # Temporary test outputs
 _test_*

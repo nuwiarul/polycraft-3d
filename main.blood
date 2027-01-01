@@ -942,7 +942,7 @@ priv fn draw_ui(s: AppState, mut v: ui.View<Msg>) {
         // ---- 3. Bottom Status Bar ----
         v.row("statusbar", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween, style: st_status }) { mut v =>
             v.text("st_msg", s.status_text, st_status_txt)
-            v.text("st_hint", "PolyCraft 3D — Native Blood UI (Win32 + D3D12)", st_k)
+            v.text("st_hint", "PolyCraft 3D — Native Blood UI", st_k)
         }
     }
 

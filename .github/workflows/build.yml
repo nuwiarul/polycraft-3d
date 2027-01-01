@@ -1,0 +1,142 @@
+name: Build & Package PolyCraft 3D (Windows, macOS, Linux)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  BLOOD_VERSION: "0.0.28"
+
+jobs:
+  build-windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood ${{ env.BLOOD_VERSION }}
+        shell: pwsh
+        run: |
+          $url = "https://github.com/anomalyco/blood/releases/download/v$env:BLOOD_VERSION/blood-$env:BLOOD_VERSION-windows-x86_64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:TEMP\blood.zip"
+          Expand-Archive -Path "$env:TEMP\blood.zip" -DestinationPath "$env:TEMP\blood" -Force
+          $bin = Get-ChildItem "$env:TEMP\blood" -Recurse -Filter "blood.exe" | Select-Object -First 1 -ExpandProperty DirectoryName
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+
+      - name: Build, Test & Package Windows .exe
+        shell: pwsh
+        run: |
+          blood --version
+          .\build.ps1 -RunTests -Out dist\PolyCraft3D-windows-x64.exe
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PolyCraft3D-windows-x64
+          path: dist/PolyCraft3D-windows-x64.exe
+
+  build-linux:
+    name: Linux (x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux desktop & C/C++ build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config curl git \
+            libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev \
+            libharfbuzz-dev libfontconfig1-dev libfreetype-dev libdbus-1-dev \
+            zenity
+
+      - name: Install Blood ${{ env.BLOOD_VERSION }}
+        run: |
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz" -o /tmp/blood.tar.gz
+          mkdir -p /tmp/blood
+          tar -xzf /tmp/blood.tar.gz -C /tmp/blood
+          BIN_DIR="$(dirname "$(find /tmp/blood -name blood -type f | head -n 1)")"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+      - name: Cache Linux native vendor libs
+        uses: actions/cache@v4
+        with:
+          path: vendor/lib/linux
+          key: vendor-linux-${{ hashFiles('vendor/*.cpp', 'scripts/build_vendor.sh') }}
+
+      - name: Build, Test & Package Linux .tar.gz
+        run: |
+          blood --version
+          chmod +x scripts/*.sh
+          ./scripts/package_linux.sh --test
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PolyCraft3D-linux-x86_64
+          path: dist/PolyCraft3D-linux-*.tar.gz
+
+  build-macos:
+    name: macOS (arm64)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood ${{ env.BLOOD_VERSION }}
+        run: |
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-macos-arm64.tar.gz" -o /tmp/blood.tar.gz
+          mkdir -p /tmp/blood
+          tar -xzf /tmp/blood.tar.gz -C /tmp/blood
+          BIN_DIR="$(dirname "$(find /tmp/blood -name blood -type f | head -n 1)")"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+      - name: Cache macOS native vendor libs
+        uses: actions/cache@v4
+        with:
+          path: vendor/lib/macos
+          key: vendor-macos-${{ hashFiles('vendor/*.cpp', 'scripts/build_vendor.sh') }}
+
+      - name: Build, Test & Package macOS .app / .dmg / .tar.gz
+        run: |
+          blood --version
+          chmod +x scripts/*.sh
+          ./scripts/package_macos.sh --test
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: PolyCraft3D-macos-arm64
+          path: |
+            dist/PolyCraft3D-macos-*.dmg
+            dist/PolyCraft3D-macos-*.tar.gz
+
+  publish-release:
+    name: Publish Multi-Platform Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-linux, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/* --clobber
+          else
+            gh release create "$TAG" artifacts/* \
+              --title "PolyCraft 3D $TAG" \
+              --generate-notes
+          fi

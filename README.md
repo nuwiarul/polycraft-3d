@@ -4,14 +4,14 @@
 
 # PolyCraft 3D
 
-**PolyCraft 3D** adalah aplikasi desktop native Windows untuk **3D Model Viewer, Multi-Format Converter, LOD / Smooth Detail Optimizer, dan Texture Resizer**, dibangun menggunakan bahasa pemrograman **[Blood](https://blood-lang.org)** dan **Native UI (`pkg/ui`: Win32 + Direct3D 12 + DirectComposition + DirectWrite)** dalam **1 file `.exe` standalone tanpa DLL eksternal**.
+**PolyCraft 3D** adalah aplikasi desktop native lintas-platform (**Windows, macOS, dan Linux**) untuk **3D Model Viewer, Multi-Format Converter, LOD / Smooth Detail Optimizer, dan Texture Resizer**, dibangun menggunakan bahasa pemrograman **[Blood](https://blood-lang.org)** dan **Native UI (`pkg/ui`: Direct3D 12 di Windows, Metal/AppKit di macOS, Wayland/X11/Vulkan di Linux)**.
 
 ---
 
 ## Fitur Utama
 
-- **Multi-Format 3D Viewer** (Open File Dialog, Drag-and-Drop dari File Explorer, dan CLI argument):
-  - **glTF 2.0 / GLB** (`.glb`, `.gltf`, `.glb.gz`, `.gltf.gz`) lengkap dengan semua ekstensi kompresi: `KHR_draco_mesh_compression`, `EXT_meshopt_compression`, `KHR_mesh_quantization`, `EXT_mesh_gpu_instancing`, `KHR_texture_basisu` (KTX2 ETC1S/UASTC + Zstd), `EXT_texture_webp`, PNG/JPEG/BMP, dan Gzip.
+- **Multi-Format 3D Viewer** (Open File Dialog, Drag-and-Drop, & CLI argument):
+  - **glTF 2.0 / GLB** (`.glb`, `.gltf`, `.glb.gz`, `.gltf.gz`) dengan seluruh ekstensi kompresi: `KHR_draco_mesh_compression`, `EXT_meshopt_compression`, `KHR_mesh_quantization`, `EXT_mesh_gpu_instancing`, `KHR_texture_basisu` (KTX2 ETC1S/UASTC + Zstd), `EXT_texture_webp`, PNG/JPEG/BMP/TGA, dan Gzip.
   - **Autodesk FBX** (`.fbx`, Binary & ASCII via `ufbx`), konversi otomatis ke Y-up & meter, tekstur embedded/eksternal, skeletal skinning, dan animasi.
   - **Wavefront OBJ** (`.obj` + `.mtl` + tekstur), **STL** (Binary & ASCII), dan **Stanford PLY** (ASCII & Binary Little-Endian).
 - **Skeletal Skinning & Multi-Clip Animation:**
@@ -24,70 +24,100 @@
   - **Smooth Subdivision** (`Smooth 4x`, `Smooth 9x`) via Curved PN-Triangles dengan toggle **Keep Sharp Edges (45°)** dan batas aman otomatis (`650k tris`).
   - **1-Click Export LOD Pack** (`_LOD0`, `_LOD1`, `_LOD2`).
 - **Texture Inspector & Non-Destructive Resizer:**
-  - Menampilkan dimensi seluruh tekstur dalam model (`width × height`) dengan resize **Global** maupun **Per-Tekstur** (`Orig`, `2048`, `1024`, `512`, `256`, `128`, `50%`, mode *Downscale Cap* atau *Exact/Upscale*) menggunakan Windows WIC Fant/HighQualityCubic.
+  - Menampilkan dimensi seluruh tekstur dalam model (`width × height`) dengan resize **Global** maupun **Per-Tekstur** (`Orig`, `2048`, `1024`, `512`, `256`, `128`, `50%`, mode *Downscale Cap* atau *Exact/Upscale*) menggunakan filter Mitchell-Netravali 2-pass yang identik di Windows, macOS, dan Linux.
 
 ---
 
-## Prasyarat Build (Windows x64)
+## Kompatibilitas Platform
 
-1. **Windows 10 / 11 (x64)**
-2. **Blood Compiler (`0.0.28+`)** — `blood.exe` tersedia di `PATH` atau `%LOCALAPPDATA%\Programs\Blood\bin\blood.exe`.
-3. **Visual Studio 2022** (atau *Build Tools for Visual Studio 2022*) dengan workload **Desktop development with C++** (menyediakan `clang`, MSVC, dan Windows 10/11 SDK).
-
-> Library C/C++ statis Windows x64 (`draco.lib`, `draco_shim.lib`, `codecs.lib`, `webpdecoder.lib`, `formats.lib`) sudah tersedia siap pakai di folder `vendor/lib/` sehingga Anda tidak perlu meng-compile ulang library pihak ketiga saat build biasa.
+| Platform | Backend UI | File Dialog & OS Integration | Format Paket |
+|---|---|---|---|
+| **Windows (x64)** | Win32 + Direct3D 12 + DirectWrite | `native_win.c` (Win32 Dialogs, `WM_DROPFILES`, PE `.ico` + `WM_SETICON`) | Standalone `PolyCraft3D.exe` |
+| **macOS (arm64 / x64)** | AppKit + Metal + CoreText | `native_macos.m` (`NSOpenPanel`, `NSSavePanel`, Finder Drag-and-Drop, Dock Icon) | `PolyCraft 3D.app`, `.dmg`, `.tar.gz` |
+| **Linux (x86_64 / arm64)** | Wayland/X11 + Vulkan/wgpu + HarfBuzz | `native_linux.c` (`zenity` / `kdialog` native dialogs, FreeDesktop `.desktop` + icon) | `PolyCraft3D-linux-<arch>.tar.gz` (+ `install.sh`) |
 
 ---
 
 ## Cara Build & Packaging
 
-### 1. Build Cepat (1 Perintah — Direkomendasikan)
+### 1. Windows (x64)
 
-Buka PowerShell di dalam folder `polycraft_3d`, lalu jalankan:
+**Prasyarat:**
+- **Blood `0.0.28+`** (`blood.exe` di `PATH` atau `%LOCALAPPDATA%\Programs\Blood\bin\blood.exe`)
+- **Visual Studio 2022** / Build Tools (C++ workload + Windows SDK)
+- *(Static library `vendor/lib/windows/*.lib` sudah tersedia siap pakai di repo.)*
 
+**Build & Packaging:**
 ```powershell
+# Build + embed icon ke dist\PolyCraft3D.exe
 .\build.ps1
-```
 
-Skrip ini otomatis menjalankan:
-1. `blood check` (validasi tipe & ownership)
-2. `blood build polycraft_3d.main -o dist\PolyCraft3D.exe`
-3. Menanamkan multi-size icon (`assets\app_icon.ico`) ke PE Resource `.exe` agar tampil di Windows Explorer, Taskbar, dan Alt+Tab.
-
-Opsi tambahan:
-```powershell
-# Build + jalankan semua automated test terlebih dahulu
+# Build + jalankan seluruh automated test
 .\build.ps1 -RunTests
 
-# Build ke lokasi output kustom
+# Build ke path kustom
 .\build.ps1 -Out "F:\release\PolyCraft3D.exe"
 ```
 
-### 2. Build Manual (Langkah demi Langkah)
+---
 
-```powershell
-# 1. Validasi kode
-blood check
+### 2. macOS (Apple Silicon / Intel)
 
-# 2. Jalankan automated test
-blood test
+**Prasyarat:**
+- **Xcode Command Line Tools** (`xcode-select --install`)
+- **CMake** (`brew install cmake`)
+- **Blood `0.0.28+`** ([unduh rilis macOS](https://github.com/anomalyco/blood/releases))
 
-# 3. Compile standalone executable
-blood build polycraft_3d.main -o dist\PolyCraft3D.exe
+**Build & Packaging (`.app` + `.icns` + `.dmg` + `.tar.gz`):**
+```bash
+chmod +x scripts/*.sh
 
-# 4. Tanamkan icon Windows (.ico) ke PE resource executable
-powershell -ExecutionPolicy Bypass -File .\make_and_embed_icon.ps1 -EmbedIntoExe .\dist\PolyCraft3D.exe
+# Otomatis membangun vendor/lib/macos/*.a (Draco, Meshopt, BasisU, WebP, ufbx),
+# menjalankan test, membungkus PolyCraft 3D.app + AppIcon.icns + ad-hoc codesign,
+# serta membuat dist/PolyCraft3D-macos-<arch>.dmg & .tar.gz
+./scripts/package_macos.sh --test
 ```
 
-### 3. Mengganti Icon Aplikasi (Opsional)
-
-Jika ingin mengganti gambar icon (mis. dari file PNG/JPG 1:1):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\make_and_embed_icon.ps1 -SourceImage .\my_new_icon.png
-.\build.ps1
+Untuk build ulang library native saja:
+```bash
+./scripts/build_vendor.sh --force
 ```
 
-Perintah tersebut akan otomatis memperbarui `assets/app_icon.png`, `assets/app_icon.ico` (7 ukuran: 16–256 px), dan `app_icon_data.h` (icon runtime title bar).
+---
+
+### 3. Linux (Ubuntu / Debian / Fedora / Arch)
+
+**Prasyarat (contoh Ubuntu/Debian):**
+```bash
+sudo apt-get update
+sudo apt-get install -y clang cmake ninja-build pkg-config curl git \
+  libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev \
+  libharfbuzz-dev libfontconfig1-dev libfreetype-dev libdbus-1-dev \
+  zenity
+```
+*(Untuk KDE, `kdialog` juga didukung otomatis sebagai fallback `zenity`.)*
+- Pasang **Blood `0.0.28+`** ([unduh rilis Linux](https://github.com/anomalyco/blood/releases)).
+
+**Build & Packaging (binary + `.desktop` + icon + `install.sh` + `.tar.gz`):**
+```bash
+chmod +x scripts/*.sh
+
+# Otomatis membangun vendor/lib/linux/*.a, menjalankan test, dan membuat paket .tar.gz
+./scripts/package_linux.sh --test
+```
+
+**Instalasi hasil paket di Linux:**
+```bash
+tar -xzf dist/PolyCraft3D-linux-x86_64.tar.gz
+cd PolyCraft3D-linux-x86_64
+./install.sh
+```
+
+---
+
+### 4. Build Otomatis Multi-Platform via GitHub Actions
+
+Repository ini dilengkapi workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) yang otomatis mem-build, menguji (`blood check` + `blood test`), dan mem-package **Windows `.exe`**, **Linux `.tar.gz`**, dan **macOS `.dmg`/`.tar.gz`** di setiap push ke `main` maupun pembuatan tag rilis (`git tag v1.1.0 && git push --tags`).
 
 ---
 
@@ -95,47 +125,33 @@ Perintah tersebut akan otomatis memperbarui `assets/app_icon.png`, `assets/app_i
 
 ```text
 polycraft_3d/
-├── package.blood             # Manifest paket Blood & konfigurasi link FFI
-├── package.lock              # Lockfile dependensi Blood
+├── package.blood             # Manifest Blood multi-platform (common/windows/macos/linux)
 ├── main.blood                # Entry point, Native UI (pkg/ui), & event loop
 ├── gltf.blood                # Loader glTF 2.0/GLB + skinning & animasi evaluator
-├── converter.blood           # Pipeline Converter, Batch Convert, LOD, & Texture Resize
-├── polycraft_3d_tests.blood  # Automated tests
-├── native_win.c              # Win32 dialogs, drag-and-drop, WIC image codec, 3D rasterizer
-├── app_icon_data.h           # Byte array icon PNG (16px & 48px) untuk WM_SETICON
-├── build.ps1                 # Skrip build & packaging 1-perintah
+├── converter.blood           # Converter, Batch Convert, LOD/Smooth, & Texture Resizer
+├── polycraft_3d_tests.blood  # Automated test suite
+├── native_core.c             # Core C portabel: 3D rasterizer, skinning, texture bank (stb)
+├── native_win.c              # Adapter OS Windows (Win32 dialogs, WM_DROPFILES, WM_SETICON)
+├── native_macos.m            # Adapter OS macOS (AppKit NSOpenPanel/NSSavePanel, Drag-Drop)
+├── native_linux.c            # Adapter OS Linux (zenity/kdialog dialogs via fork/execvp)
+├── app_icon_data.h           # Byte array icon PNG untuk runtime window/dock icon
+├── build.ps1                 # Skrip build & packaging Windows
 ├── make_and_embed_icon.ps1   # Generator .ico + PE resource icon stamper
+├── scripts/
+│   ├── build_vendor.sh       # Builder static libs (Draco, Meshopt, BasisU, WebP, ufbx) Linux/macOS
+│   ├── package_linux.sh      # Builder & packager Linux (.tar.gz + .desktop + install.sh)
+│   └── package_macos.sh      # Builder & packager macOS (.app + .icns + .dmg + .tar.gz)
 ├── assets/
 │   ├── app_icon.png          # Icon 512x512 transparan
 │   └── app_icon.ico          # Multi-size Windows ICO (16..256 px)
-└── vendor/
-    ├── draco_shim.cpp        # Wrapper C ABI Google Draco (decode & encode)
-    ├── codecs_shim.cpp       # Wrapper meshoptimizer + BasisU KTX2 + libwebp
-    ├── extra_formats.cpp     # Loader FBX (ufbx), OBJ+MTL, STL, PLY
-    ├── exporter.cpp          # Exporter GLB, glTF, OBJ+MTL+PNG, STL, PLY
-    ├── mesh_detail.cpp       # LOD Simplifier (meshoptimizer) & PN-Triangles Smooth Subdivide
-    └── lib/                  # Static libraries Windows x64 (.lib)
+├── vendor/
+│   ├── stb/                  # stb_image.h & stb_image_write.h (public domain)
+│   ├── draco_shim.cpp        # Wrapper C ABI Google Draco (decode & encode)
+│   ├── codecs_shim.cpp       # Wrapper meshoptimizer + BasisU KTX2 + libwebp
+│   ├── extra_formats.cpp     # Loader FBX (ufbx), OBJ+MTL, STL, PLY
+│   ├── exporter.cpp          # Exporter GLB, glTF, OBJ+MTL+PNG, STL, PLY
+│   ├── mesh_detail.cpp       # LOD Simplifier (meshoptimizer) & PN-Triangles Smooth Subdivide
+│   └── lib/windows/          # Prebuilt static libraries Windows x64 (.lib)
+└── .github/workflows/
+    └── build.yml             # Multi-platform CI & Release workflow (Win/macOS/Linux)
 ```
-
----
-
-## Rebuild Native Static Libraries (`vendor/lib/*.lib`) dari Source
-
-Jika Anda memodifikasi file di `vendor/*.cpp`, kompilasi ulang dengan **x64 Native Tools Command Prompt for VS 2022** (MSVC `/O2 /MD /DNDEBUG /EHsc /std:c++17`):
-
-- **`draco.lib` + `draco_shim.lib`**: dibangun dari [google/draco](https://github.com/google/draco) (CMake Release, `/MD`) + `vendor/draco_shim.cpp`.
-- **`codecs.lib`**: dibangun dari [meshoptimizer](https://github.com/zeux/meshoptimizer) (`vertexcodec.cpp`, `indexcodec.cpp`, `vertexfilter.cpp`) + [basis_universal](https://github.com/BinomialLLC/basis_universal) (`basisu_transcoder.cpp` + `zstddeclib.c`) + `vendor/codecs_shim.cpp`.
-- **`webpdecoder.lib`**: dibangun dari [libwebp](https://chromium.googlesource.com/webm/libwebp) (`WEBP_BUILD_LIBWEBPMUX=OFF`).
-- **`formats.lib`**: dibangun dari [ufbx](https://github.com/ufbx/ufbx) (`ufbx.c`) + `meshoptimizer` (`simplifier.cpp`, `indexgenerator.cpp`, `vfetchoptimizer.cpp`) + `vendor/extra_formats.cpp` + `vendor/exporter.cpp` + `vendor/mesh_detail.cpp`.
-
----
-
-## Kompatibilitas Platform (Windows / macOS / Linux)
-
-| Platform | Status Saat Ini | Keterangan |
-|---|---|---|
-| **Windows (x64)** | **Didukung Penuh** | Standalone `.exe` dengan Win32 + Direct3D 12 + DirectWrite + WIC. |
-| **macOS** | **Belum langsung jalan** | Membutuhkan adapter OS (`native_macos.m` untuk `NSOpenPanel`/`NSSavePanel` + drag-and-drop), pengganti Windows WIC (mis. `stb_image` / ImageIO), dan kompilasi ulang `vendor/lib/*.a` untuk `arm64`/`x86_64` + blok `macos:` di `package.blood`. |
-| **Linux** | **Belum langsung jalan** | Membutuhkan adapter OS (`native_linux.c` untuk `xdg-desktop-portal`/`zenity`), pengganti Windows WIC (mis. `stb_image` + `stb_image_write` + `stb_image_resize2`), dan kompilasi ulang `vendor/lib/*.a` + blok `linux:` di `package.blood`. |
-
-> Catatan: **Blood `pkg/ui`** sendiri sudah mendukung Windows (D3D12), macOS (Metal/AppKit), dan Linux (Vulkan/Wayland), dan seluruh kode Blood (`main.blood`, `gltf.blood`, `converter.blood`) serta C++ (`ufbx`, `draco`, `meshoptimizer`, `basisu`, `libwebp`, software 3D rasterizer) bersifat portabel. Hanya lapisan OS kecil di `native_win.c` dan biner `vendor/lib/*.lib` yang perlu dibuatkan padanan macOS/Linux.

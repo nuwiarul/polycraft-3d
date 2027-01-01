@@ -7,10 +7,12 @@
 //  - Stanford PLY Binary Little-Endian (.ply)
 //  - Transform pipeline: uniform scale multiplier + automatic Ground & Center (X/Z=0, minY=0)
 
+#ifdef _WIN32
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#endif
 #include <stdint.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -50,18 +52,17 @@ extern "C" {
 
 static std::string g_exp_err;
 
-static std::wstring utf8_to_wide(const std::string &s) {
-    if (s.empty()) return L"";
-    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
-    if (n <= 0) return L"";
-    std::wstring w((size_t)n, L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n);
-    return w;
-}
-
 static FILE *wfopen_write(const std::string &path) {
-    std::wstring wp = utf8_to_wide(path);
+#ifdef _WIN32
+    if (path.empty()) return nullptr;
+    int n = MultiByteToWideChar(CP_UTF8, 0, path.data(), (int)path.size(), nullptr, 0);
+    if (n <= 0) return nullptr;
+    std::wstring wp((size_t)n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, path.data(), (int)path.size(), &wp[0], n);
     return _wfopen(wp.c_str(), L"wb");
+#else
+    return fopen(path.c_str(), "wb");
+#endif
 }
 
 static bool write_all_bytes(const std::string &path, const uint8_t *data, size_t len) {
