@@ -193,13 +193,13 @@ static int32_t load_fbx_texture(const std::string &base_dir, const ufbx_texture 
 }
 
 static int32_t load_fbx_file(const std::string &path) {
-    ufbx_load_opts opts = {0};
+    ufbx_load_opts opts = {};
     opts.target_axes = ufbx_axes_right_handed_y_up;
     opts.target_unit_meters = 1.0;
     opts.generate_missing_normals = true;
     opts.load_external_files = true;
 
-    ufbx_error err = {0};
+    ufbx_error err = {};
     ufbx_scene *sc = ufbx_load_file(path.c_str(), &opts, &err);
     if (!sc) {
         g_last_err = std::string("FBX load failed: ") + (err.description.length ? err.description.data : "invalid FBX");
@@ -988,7 +988,7 @@ int32_t gv_fbx_eval_pose(
         if (dur > 1e-5) {
             eval_t = st->time_begin + fmod((double)time_s, dur);
         }
-        ufbx_evaluate_opts eopts = {0};
+        ufbx_evaluate_opts eopts = {};
         eval = ufbx_evaluate_scene(g_fbx, st->anim, eval_t, &eopts, nullptr);
         if (eval) src = eval;
     }

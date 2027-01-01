@@ -309,7 +309,7 @@ static bool populate_scene_from_fbx(ExpScene &es) {
             double eval_t = t0 + dur * frac;
             times[f] = (float)(dur * frac);
 
-            ufbx_evaluate_opts eopts = {0};
+            ufbx_evaluate_opts eopts = {};
             ufbx_scene *ev = ufbx_evaluate_scene(sc, st->anim, eval_t, &eopts, nullptr);
             const ufbx_scene *src = ev ? ev : sc;
             for (size_t ni = 0; ni < n_nodes && ni < src->nodes.count; ni++) {
