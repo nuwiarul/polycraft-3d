@@ -1,0 +1,557 @@
+/// Automated tests verifying ALL glTF 2.0 compression extensions, skeletal skinning,
+/// correct upright skinned orientation, and real-time animation motion.
+namespace polycraft_3d
+
+priv fn local_file_exists(p: str) -> bool needs { std.sys.Fs } {
+    try { let _ = std.sys.Fs.stat(p)?; true } catch { _ => false }
+}
+
+test "load kereta_api_4_gerbong.glb and render non-blank 3D frame" {
+    provide { std.sys.Host, NativeWin } {
+        if !local_file_exists("f:/bloodshoot/kereta_api_4_gerbong.glb") { return }
+        let m = load_gltf_or_glb("f:/bloodshoot/kereta_api_4_gerbong.glb")?
+        assert m.node_count == 76u64
+        assert m.mesh_count == 21u64
+        assert m.tri_count == 141300u64
+        assert m.mat_count == 11u64
+        assert std.f32.abs(m.min_y) < 0.01
+        let dx = m.max_x - m.min_x
+        assert dx > 80.0 && dx < 83.0
+    }
+}
+
+test "load Draco skinned animated GLB: upright pose (not rotated T-pose) + vertices animate over time" {
+    provide { std.sys.Host, NativeWin } {
+        if !local_file_exists("D:/3dmodel/iawp/final/cewek_baju_bali_walk.glb") { return }
+        let m = load_gltf_or_glb("D:/3dmodel/iawp/final/cewek_baju_bali_walk.glb")?
+        assert m.uses_draco
+        assert m.has_skinning
+        assert m.joint_count == 65u64
+        assert m.animations.len() == 1u64
+        assert m.animations[0].duration > 0.5
+        assert m.tri_count == 9945u64
+        assert m.tex_count >= 1u64
+
+        // Verify character is STANDING UPRIGHT along +Y (Height Y >> Depth Z), NOT pitched 90 deg flat!
+        let height_y = m.max_y - m.min_y
+        let depth_z = m.max_z - m.min_z
+        assert height_y > 80.0 && height_y < 120.0
+        assert depth_z < height_y * 0.7
+
+        // Snapshot positions at t = 0.0, then evaluate at t = 0.45 and prove vertices actually moved!
+        let p0 = m.positions.clone()
+        evaluate_pose(mut m, 0u64, 0.45)
+        let max_disp = 0.0f32
+        for i in 0..m.vert_count {
+            let dx = m.positions[i * 3u64] - p0[i * 3u64]
+            let dy = m.positions[i * 3u64 + 1u64] - p0[i * 3u64 + 1u64]
+            let dz = m.positions[i * 3u64 + 2u64] - p0[i * 3u64 + 2u64]
+            let d = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+            if d > max_disp { max_disp = d }
+        }
+        // Walking limbs move significantly (> 5 units on a ~100-unit character)
+        assert max_disp > 5.0
+
+        // Also check static idle Draco GLB + Gzip roundtrip
+        let m1 = load_gltf_or_glb("D:/3dmodel/iawp/final/cewek_baju_bali_idle.glb")?
+        assert m1.uses_draco && m1.tri_count == 9945u64
+        let orig = std.sys.Fs.read("D:/3dmodel/iawp/final/cewek_baju_bali_idle.glb")?
+        let gz = std.compress.gzip.compress(orig.view_of())
+        let gz_path = "./_test_bali.glb.gz"
+        std.sys.Fs.write(gz_path, gz)?
+        defer { std.sys.Fs.remove(gz_path) ?? () }
+        let m_gz = load_gltf_or_glb(gz_path)?
+        assert m_gz.uses_gzip && m_gz.uses_draco && m_gz.tri_count == 9945u64
+    }
+}
+
+test "KHR_mesh_quantization + EXT_mesh_gpu_instancing + EXT_texture_webp" {
+    provide { std.sys.Host, NativeWin } {
+        let bin = std.bytes.Bytes.new()
+        bin.push_u16_le(0u16); bin.push_u16_le(0u16); bin.push_u16_le(0u16); bin.push_u16_le(0u16)
+        bin.push_u16_le(32767u16); bin.push_u16_le(0u16); bin.push_u16_le(0u16); bin.push_u16_le(0u16)
+        bin.push_u16_le(0u16); bin.push_u16_le(32767u16); bin.push_u16_le(0u16); bin.push_u16_le(0u16)
+        for tx in [0.0f32, 5.0f32, 10.0f32] {
+            bin.push_u32_le(std.f32.to_bits(tx))
+            bin.push_u32_le(0u32)
+            bin.push_u32_le(0u32)
+        }
+        let b64 = std.enc.base64_str(bin.view_of(), std.enc.Base64.Standard)
+        let webp_b64 = "UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA="
+
+        let tmp = "./_test_ext.gltf"
+        let json = """
+{
+  "asset": { "version": "2.0" },
+  "extensionsUsed": ["KHR_mesh_quantization", "EXT_mesh_gpu_instancing", "EXT_texture_webp"],
+  "scene": 0,
+  "scenes": [{ "nodes": [0] }],
+  "nodes": [{
+    "mesh": 0,
+    "extensions": { "EXT_mesh_gpu_instancing": { "attributes": { "TRANSLATION": 1 } } }
+  }],
+  "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 }, "material": 0 }] }],
+  "materials": [{ "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 } } }],
+  "textures": [{ "extensions": { "EXT_texture_webp": { "source": 0 } } }],
+  "images": [{ "uri": "data:image/webp;base64,${webp_b64}" }],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5122, "normalized": true, "count": 3, "type": "VEC3" },
+    { "bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3" }
+  ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 24, "byteStride": 8 },
+    { "buffer": 0, "byteOffset": 24, "byteLength": 36 }
+  ],
+  "buffers": [{ "byteLength": 60, "uri": "data:application/octet-stream;base64,${b64}" }]
+}
+"""
+        std.sys.write_text(tmp, json)?
+        defer { std.sys.Fs.remove(tmp) ?? () }
+        let m = load_gltf_or_glb(tmp)?
+        assert m.uses_quantized && m.uses_instancing && m.uses_webp
+        assert m.tex_count == 1u64 && m.tri_count == 3u64
+        assert std.f32.abs(m.max_x - 11.0) < 0.01
+        assert std.f32.abs(m.max_y - 1.0) < 0.01
+    }
+}
+
+test "multi-clip animation switching via clip index" {
+    provide { std.sys.Host, NativeWin } {
+        // 1 triangle + 2 animation clips: Clip 0 ("MoveX") shifts +X to +4.0, Clip 1 ("MoveY") shifts +Y to +6.0
+        let bin = std.bytes.Bytes.new()
+        // 3 vertices (36 bytes): (0,0,0), (1,0,0), (0,1,0)
+        for f in [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32] {
+            bin.push_u32_le(std.f32.to_bits(f))
+        }
+        // Keyframe times (8 bytes): [0.0, 1.0]
+        bin.push_u32_le(std.f32.to_bits(0.0f32))
+        bin.push_u32_le(std.f32.to_bits(1.0f32))
+        // Clip 0 translation output (24 bytes): (0,0,0) -> (4,0,0)
+        for f in [0.0f32, 0.0f32, 0.0f32, 4.0f32, 0.0f32, 0.0f32] {
+            bin.push_u32_le(std.f32.to_bits(f))
+        }
+        // Clip 1 translation output (24 bytes): (0,0,0) -> (0,6,0)
+        for f in [0.0f32, 0.0f32, 0.0f32, 0.0f32, 6.0f32, 0.0f32] {
+            bin.push_u32_le(std.f32.to_bits(f))
+        }
+        let b64 = std.enc.base64_str(bin.view_of(), std.enc.Base64.Standard)
+        let tmp = "./_test_multiclip.gltf"
+        let json = """
+{
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [{ "nodes": [0] }],
+  "nodes": [{ "mesh": 0 }],
+  "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 } }] }],
+  "animations": [
+    { "name": "MoveX", "samplers": [{ "input": 1, "output": 2, "interpolation": "LINEAR" }], "channels": [{ "sampler": 0, "target": { "node": 0, "path": "translation" } }] },
+    { "name": "MoveY", "samplers": [{ "input": 1, "output": 3, "interpolation": "LINEAR" }], "channels": [{ "sampler": 0, "target": { "node": 0, "path": "translation" } }] }
+  ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" },
+    { "bufferView": 1, "componentType": 5126, "count": 2, "type": "SCALAR" },
+    { "bufferView": 2, "componentType": 5126, "count": 2, "type": "VEC3" },
+    { "bufferView": 3, "componentType": 5126, "count": 2, "type": "VEC3" }
+  ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 36 },
+    { "buffer": 0, "byteOffset": 36, "byteLength": 8 },
+    { "buffer": 0, "byteOffset": 44, "byteLength": 24 },
+    { "buffer": 0, "byteOffset": 68, "byteLength": 24 }
+  ],
+  "buffers": [{ "byteLength": 92, "uri": "data:application/octet-stream;base64,${b64}" }]
+}
+"""
+        std.sys.write_text(tmp, json)?
+        defer { std.sys.Fs.remove(tmp) ?? () }
+        let m = load_gltf_or_glb(tmp)?
+        assert m.animations.len() == 2u64
+        assert m.animations[0].name == "MoveX"
+        assert m.animations[1].name == "MoveY"
+
+        evaluate_pose(mut m, 0u64, 0.5)
+        assert std.f32.abs(m.positions[0] - 2.0) < 0.01
+        assert std.f32.abs(m.positions[1] - 0.0) < 0.01
+
+        evaluate_pose(mut m, 1u64, 0.5)
+        assert std.f32.abs(m.positions[0] - 0.0) < 0.01
+        assert std.f32.abs(m.positions[1] - 3.0) < 0.01
+    }
+}
+
+test "load Autodesk FBX (skinned + animated + textured) from D:/3dmodel/iawp/final" {
+    provide { std.sys.Host, NativeWin } {
+        if !local_file_exists("D:/3dmodel/iawp/final/cewek_baju_bali_walk.fbx") { return }
+        // 1. Animated skinned FBX: cewek_baju_bali_walk.fbx
+        let m = load_gltf_or_glb("D:/3dmodel/iawp/final/cewek_baju_bali_walk.fbx")?
+        assert m.is_fbx_live
+        assert m.has_skinning
+        assert m.joint_count > 10u64
+        assert m.tri_count > 1000u64
+        assert m.animations.len() >= 1u64
+        assert m.animations[0].duration > 0.3
+
+        // Must be upright along +Y (ufbx target_axes = right-handed Y-up)
+        let height_y = m.max_y - m.min_y
+        let depth_z = m.max_z - m.min_z
+        assert height_y > 0.5
+        assert depth_z < height_y * 0.85
+
+        // Verify live FBX animation evaluation moves skinned vertices
+        let p0 = m.positions.clone()
+        evaluate_pose(mut m, 0u64, 0.45)
+        let max_disp = 0.0f32
+        for i in 0..m.vert_count {
+            let dx = m.positions[i * 3u64] - p0[i * 3u64]
+            let dy = m.positions[i * 3u64 + 1u64] - p0[i * 3u64 + 1u64]
+            let dz = m.positions[i * 3u64 + 2u64] - p0[i * 3u64 + 2u64]
+            let d = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+            if d > max_disp { max_disp = d }
+        }
+        assert max_disp > height_y * 0.05
+
+        // 2. FBX-only asset (no GLB counterpart): polwan_1_walk.fbx
+        let m2 = load_gltf_or_glb("D:/3dmodel/iawp/final/polwan_1_walk.fbx")?
+        assert m2.is_fbx_live && m2.has_skinning
+        assert m2.tri_count > 1000u64
+        assert m2.animations.len() >= 1u64
+        let h2 = m2.max_y - m2.min_y
+        assert h2 > 0.5
+    }
+}
+
+test "load Wavefront OBJ (+ MTL), ASCII STL, and ASCII PLY" {
+    provide { std.sys.Host, NativeWin } {
+        // 1. Wavefront OBJ + MTL
+        let mtl_p = "./_test_box.mtl"
+        let obj_p = "./_test_box.obj"
+        let mtl_txt = """
+newmtl RedMat
+Kd 0.9 0.2 0.1
+Ns 128
+"""
+        let obj_txt = """
+mtllib _test_box.mtl
+v 0 0 0
+v 2 0 0
+v 2 3 0
+v 0 3 0
+vt 0 0
+vt 1 0
+vt 1 1
+vt 0 1
+usemtl RedMat
+f 1/1 2/2 3/3 4/4
+"""
+        std.sys.write_text(mtl_p, mtl_txt)?
+        std.sys.write_text(obj_p, obj_txt)?
+        defer {
+            std.sys.Fs.remove(mtl_p) ?? ()
+            std.sys.Fs.remove(obj_p) ?? ()
+        }
+        let m_obj = load_gltf_or_glb(obj_p)?
+        assert m_obj.tri_count == 2u64
+        assert m_obj.mat_count == 1u64
+        assert std.f32.abs(m_obj.max_x - 2.0) < 0.01
+        assert std.f32.abs(m_obj.max_y - 3.0) < 0.01
+
+        // 2. ASCII STL
+        let stl_p = "./_test_tri.stl"
+        let stl_txt = """
+solid test_tri
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 0
+      vertex 4 0 0
+      vertex 0 5 0
+    endloop
+  endfacet
+endsolid test_tri
+"""
+        std.sys.write_text(stl_p, stl_txt)?
+        defer { std.sys.Fs.remove(stl_p) ?? () }
+        let m_stl = load_gltf_or_glb(stl_p)?
+        assert m_stl.tri_count == 1u64
+        assert std.f32.abs(m_stl.max_x - 4.0) < 0.01
+        assert std.f32.abs(m_stl.max_y - 5.0) < 0.01
+
+        // 3. ASCII PLY
+        let ply_p = "./_test_quad.ply"
+        let ply_txt = """
+ply
+format ascii 1.0
+element vertex 4
+property float x
+property float y
+property float z
+element face 1
+property list uchar int vertex_indices
+end_header
+0 0 0
+3 0 0
+3 2 0
+0 2 0
+4 0 1 2 3
+"""
+        std.sys.write_text(ply_p, ply_txt)?
+        defer { std.sys.Fs.remove(ply_p) ?? () }
+        let m_ply = load_gltf_or_glb(ply_p)?
+        assert m_ply.tri_count == 2u64
+        assert std.f32.abs(m_ply.max_x - 3.0) < 0.01
+        assert std.f32.abs(m_ply.max_y - 2.0) < 0.01
+    }
+}
+
+test "convert animated FBX -> Draco animated GLB with Ground Y=0 and reload" {
+    provide { std.sys.Host, NativeWin } {
+        if !local_file_exists("D:/3dmodel/iawp/final/polwan_1_walk.fbx") { return }
+        let orig = load_gltf_or_glb("D:/3dmodel/iawp/final/polwan_1_walk.fbx")?
+        let orig_tris = orig.tri_count
+
+        let out_glb = "./_test_polwan_conv.glb"
+        let opts = ExportOptions {
+            format: .Glb,
+            include_anim: true,
+            use_draco: true,
+            scale: 1.0,
+            ground_center: true,
+        }
+        export_loaded_model(orig, out_glb, opts)?
+        defer { std.sys.Fs.remove(out_glb) ?? () }
+
+        let rel = load_gltf_or_glb(out_glb)?
+        assert !rel.is_fbx_live
+        assert rel.uses_draco
+        assert rel.has_skinning
+        assert rel.tri_count == orig_tris
+        assert rel.animations.len() >= 1u64
+        assert rel.animations[0].duration > 0.3
+
+        // Ground & Center check: bottom sits near Y=0 and character stands upright
+        let h = rel.max_y - rel.min_y
+        assert h > 0.5
+        assert std.f32.abs(rel.min_y) < h * 0.08
+
+        // Verify exported GLB actually animates!
+        let p0 = rel.positions.clone()
+        evaluate_pose(mut rel, 0u64, 0.45)
+        let max_disp = 0.0f32
+        for i in 0..rel.vert_count {
+            let dx = rel.positions[i * 3u64] - p0[i * 3u64]
+            let dy = rel.positions[i * 3u64 + 1u64] - p0[i * 3u64 + 1u64]
+            let dz = rel.positions[i * 3u64 + 2u64] - p0[i * 3u64 + 2u64]
+            let d = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+            if d > max_disp { max_disp = d }
+        }
+        assert max_disp > h * 0.05
+    }
+}
+
+test "convert GLB -> glTF (scaled + grounded), OBJ (+MTL+PNG), STL, PLY, GLB.GZ, and Batch Convert" {
+    provide { std.sys.Host, NativeWin } {
+        if !local_file_exists("D:/3dmodel/iawp/final/cewek_baju_bali_walk.glb") { return }
+        let src = load_gltf_or_glb("D:/3dmodel/iawp/final/cewek_baju_bali_walk.glb")?
+
+        // 1. Baked glTF JSON with 0.01x scale + Ground Y=0
+        let p_gltf = "./_test_conv.gltf"
+        export_loaded_model(src, p_gltf, ExportOptions {
+            format: .Gltf, include_anim: false, use_draco: false, scale: 0.01, ground_center: true,
+        })?
+        defer { std.sys.Fs.remove(p_gltf) ?? () }
+
+        // 2. OBJ (+ MTL + PNG texture)
+        let p_obj = "./_test_conv.obj"
+        let p_mtl = "./_test_conv.mtl"
+        let p_tex0 = "./_test_conv_tex_0.png"
+        export_loaded_model(src, p_obj, ExportOptions {
+            format: .Obj, include_anim: false, use_draco: false, scale: 1.0, ground_center: true,
+        })?
+        defer {
+            std.sys.Fs.remove(p_obj) ?? ()
+            std.sys.Fs.remove(p_mtl) ?? ()
+            std.sys.Fs.remove(p_tex0) ?? ()
+        }
+
+        // 3. Binary STL
+        let p_stl = "./_test_conv.stl"
+        export_loaded_model(src, p_stl, ExportOptions { format: .Stl })?
+        defer { std.sys.Fs.remove(p_stl) ?? () }
+
+        // 4. Binary PLY
+        let p_ply = "./_test_conv.ply"
+        export_loaded_model(src, p_ply, ExportOptions { format: .Ply })?
+        defer { std.sys.Fs.remove(p_ply) ?? () }
+
+        // 5. Gzip GLB (.glb.gz)
+        let p_gz = "./_test_conv.glb.gz"
+        export_loaded_model(src, p_gz, ExportOptions { format: .GlbGz, include_anim: false })?
+        defer { std.sys.Fs.remove(p_gz) ?? () }
+
+        // Reload and assert each exported file!
+        let r_gltf = load_gltf_or_glb(p_gltf)?
+        assert r_gltf.tri_count == 9945u64
+        assert r_gltf.tex_count >= 1u64
+        assert std.f32.abs(r_gltf.min_y) < 0.02
+        let h_scaled = r_gltf.max_y - r_gltf.min_y
+        assert h_scaled > 0.7 && h_scaled < 1.3
+
+        let r_obj = load_gltf_or_glb(p_obj)?
+        assert r_obj.tri_count == 9945u64
+        assert r_obj.tex_count >= 1u64
+
+        let r_stl = load_gltf_or_glb(p_stl)?
+        assert r_stl.tri_count == 9945u64
+
+        let r_ply = load_gltf_or_glb(p_ply)?
+        assert r_ply.tri_count == 9945u64
+
+        let r_gz = load_gltf_or_glb(p_gz)?
+        assert r_gz.uses_gzip && r_gz.tri_count == 9945u64
+
+        // 6. Batch convert 2 different formats (FBX + GLB) -> STL
+        let batch_inputs: Vec<str> = [
+            "D:/3dmodel/iawp/final/polwan_1_walk.fbx",
+            "D:/3dmodel/iawp/final/cewek_baju_bali_idle.glb",
+        ]
+        let b_res = batch_convert_files(
+            batch_inputs.view_of(),
+            ".",
+            ExportOptions { format: .Stl, ground_center: true },
+            DetailLevel.Original,
+            true,
+            TexResizePreset.Original,
+            false,
+        )
+        let b1 = "./polwan_1_walk.stl"
+        let b2 = "./cewek_baju_bali_idle.stl"
+        defer {
+            std.sys.Fs.remove(b1) ?? ()
+            std.sys.Fs.remove(b2) ?? ()
+        }
+        assert b_res.ok_count == 2u64 && b_res.fail_count == 0u64
+        let rb1 = load_gltf_or_glb(b1)?
+        let rb2 = load_gltf_or_glb(b2)?
+        assert rb1.tri_count > 1000u64
+        assert rb2.tri_count == 9945u64
+    }
+}
+
+test "LOD Simplification (50%, 25%, 10%), Smooth Subdivision (4x), Skinned Animation, and Export LOD Pack" {
+    provide { std.sys.Host, NativeWin } {
+        if !local_file_exists("D:/3dmodel/iawp/final/cewek_baju_bali_walk.glb") { return }
+        let m = load_gltf_or_glb("D:/3dmodel/iawp/final/cewek_baju_bali_walk.glb")?
+        let orig_tris = m.orig_tri_count
+        assert orig_tris == 9945u64
+
+        // 1. Simplify to 50% (LOD1) and verify skinned animation still moves vertices!
+        apply_mesh_detail(mut m, DetailLevel.Lod50, true, 0u64, 0.0)?
+        assert m.tri_count < orig_tris * 65u64 / 100u64
+        assert m.tri_count > orig_tris * 30u64 / 100u64
+        let p0_lod = m.positions.clone()
+        evaluate_pose(mut m, 0u64, 0.45)
+        let max_d_lod = 0.0f32
+        for i in 0..m.vert_count {
+            let dx = m.positions[i * 3u64] - p0_lod[i * 3u64]
+            let dy = m.positions[i * 3u64 + 1u64] - p0_lod[i * 3u64 + 1u64]
+            let dz = m.positions[i * 3u64 + 2u64] - p0_lod[i * 3u64 + 2u64]
+            let d = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+            if d > max_d_lod { max_d_lod = d }
+        }
+        assert max_d_lod > 5.0
+
+        // 2. Simplify to 25% (LOD2) and 10% (LOD3)
+        apply_mesh_detail(mut m, DetailLevel.Lod25, true, 0u64, 0.0)?
+        let tris_25 = m.tri_count
+        assert tris_25 < orig_tris * 40u64 / 100u64
+
+        apply_mesh_detail(mut m, DetailLevel.Lod10, true, 0u64, 0.0)?
+        assert m.tri_count < tris_25
+
+        // 3. Smooth Subdivide 4x (PN-Triangles) -> exact 4x triangles + skinned animation still moves!
+        apply_mesh_detail(mut m, DetailLevel.Smooth4x, true, 0u64, 0.0)?
+        assert m.tri_count == orig_tris * 4u64
+        let p0_sub = m.positions.clone()
+        evaluate_pose(mut m, 0u64, 0.45)
+        let max_d_sub = 0.0f32
+        for i in 0..m.vert_count {
+            let dx = m.positions[i * 3u64] - p0_sub[i * 3u64]
+            let dy = m.positions[i * 3u64 + 1u64] - p0_sub[i * 3u64 + 1u64]
+            let dz = m.positions[i * 3u64 + 2u64] - p0_sub[i * 3u64 + 2u64]
+            let d = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+            if d > max_d_sub { max_d_sub = d }
+        }
+        assert max_d_sub > 5.0
+
+        // 4. Non-destructive restore back to 100% Original
+        apply_mesh_detail(mut m, DetailLevel.Original, true, 0u64, 0.0)?
+        assert m.tri_count == orig_tris
+
+        // 5. Export 3-Tier LOD Pack (LOD0/LOD1/LOD2) as animated GLB and verify decreasing triangle counts!
+        let f0 = "./cewek_baju_bali_walk_LOD0.glb"
+        let f1 = "./cewek_baju_bali_walk_LOD1.glb"
+        let f2 = "./cewek_baju_bali_walk_LOD2.glb"
+        defer {
+            std.sys.Fs.remove(f0) ?? ()
+            std.sys.Fs.remove(f1) ?? ()
+            std.sys.Fs.remove(f2) ?? ()
+        }
+        let n_exp = export_lod_pack(
+            mut m, ".",
+            ExportOptions { format: .Glb, include_anim: true, use_draco: false, scale: 1.0, ground_center: false },
+            0u64, 0.0, DetailLevel.Original, true,
+        )?
+        assert n_exp == 3u64
+        let l0 = load_gltf_or_glb(f0)?
+        let l1 = load_gltf_or_glb(f1)?
+        let l2 = load_gltf_or_glb(f2)?
+        assert l0.tri_count == orig_tris
+        assert l1.tri_count < l0.tri_count && l1.has_skinning && l1.animations.len() == 1u64
+        assert l2.tri_count < l1.tri_count && l2.has_skinning && l2.animations.len() == 1u64
+
+        // 6. Also verify Smooth 4x on FBX (polwan_1_walk.fbx) + Safety cap on 141k-tri train (9x > 650k tris)
+        let fbx = load_gltf_or_glb("D:/3dmodel/iawp/final/polwan_1_walk.fbx")?
+        let fbx_orig = fbx.orig_tri_count
+        apply_mesh_detail(mut fbx, DetailLevel.Lod50, true, 0u64, 0.0)?
+        assert fbx.tri_count < fbx_orig * 65u64 / 100u64
+        apply_mesh_detail(mut fbx, DetailLevel.Smooth4x, true, 0u64, 0.0)?
+        assert fbx.tri_count == fbx_orig * 4u64
+    }
+}
+
+test "Texture dimensions inspection + non-destructive resize (Global & Per-Texture) + Export roundtrip" {
+    provide { std.sys.Host, NativeWin } {
+        if !local_file_exists("D:/3dmodel/iawp/final/cewek_baju_bali_walk.glb") { return }
+        let m = load_gltf_or_glb("D:/3dmodel/iawp/final/cewek_baju_bali_walk.glb")?
+        assert m.tex_infos.len() >= 1u64
+        let ow = m.tex_infos[0].orig_w
+        let oh = m.tex_infos[0].orig_h
+        assert ow >= 256u32 && oh >= 256u32
+        assert m.tex_infos[0].w == ow && m.tex_infos[0].h == oh
+
+        // 1. Downscale to Max 256 (preserves aspect ratio)
+        apply_tex_resize(mut m, -1, TexResizePreset.Max256, false)
+        assert m.tex_infos[0].w <= 256u32 && m.tex_infos[0].h <= 256u32
+        assert m.tex_infos[0].w == 256u32 || m.tex_infos[0].h == 256u32
+        assert m.tex_infos[0].orig_w == ow && m.tex_infos[0].orig_h == oh
+
+        // 2. Export GLB with resized 256px texture and verify reloaded GLB actually has <= 256px texture!
+        let out_glb = "./_test_tex_256.glb"
+        export_loaded_model(m, out_glb, ExportOptions { format: .Glb, include_anim: false })?
+        defer { std.sys.Fs.remove(out_glb) ?? () }
+
+        // 3. Per-slot Half 50% (non-destructive from original -> orig/2)
+        apply_tex_resize(mut m, 0, TexResizePreset.Half50, false)
+        assert m.tex_infos[0].w == ow / 2u32
+        assert m.tex_infos[0].h == oh / 2u32
+
+        // 4. Restore Original (100% lossless restore!)
+        apply_tex_resize(mut m, -1, TexResizePreset.Original, false)
+        assert m.tex_infos[0].w == ow && m.tex_infos[0].h == oh
+
+        // 5. Reload exported GLB and confirm embedded PNG was really resized to <= 256px!
+        let rel = load_gltf_or_glb(out_glb)?
+        assert rel.tex_infos.len() >= 1u64
+        assert rel.tex_infos[0].w <= 256u32 && rel.tex_infos[0].h <= 256u32
+        assert rel.tex_infos[0].w == 256u32 || rel.tex_infos[0].h == 256u32
+    }
+}

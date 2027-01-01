@@ -1,0 +1,1404 @@
+/// PolyCraft 3D — Native 3D Model Viewer, Converter, LOD / Smooth Detail & Texture Optimizer
+/// built with Blood's native desktop UI (`pkg/ui`: Win32 + D3D12 + DirectWrite).
+namespace polycraft_3d
+
+extern service NativeWin {
+    fn install_drop_hook() -> i32 = "gv_install_drop_hook"
+    fn poll_dropped_file(mut out: [u8]) -> i32 = "gv_poll_dropped_file"
+    fn open_file_dialog(mut out: [u8]) -> i32 = "gv_open_file_dialog"
+    fn save_file_dialog(default_name: [u8], fmt_idx: i32, mut out: [u8]) -> i32 = "gv_save_file_dialog"
+    fn open_multi_files_dialog(mut out: [u8]) -> i32 = "gv_open_multi_files_dialog"
+    fn pick_folder_dialog(mut out: [u8]) -> i32 = "gv_pick_folder_dialog"
+    fn time_ms() -> u64 = "gv_time_ms"
+    fn draco_open(
+        data: [u8],
+        pos_uid: i32,
+        norm_uid: i32,
+        uv_uid: i32,
+        joints_uid: i32,
+        weights_uid: i32,
+        mut out_vcount: u32,
+        mut out_icount: u32,
+    ) -> i32 = "gv_draco_open"
+    fn draco_read(
+        mut pos: [f32],
+        mut norm: [f32],
+        mut uv: [f32],
+        mut joints: [u16],
+        mut weights: [f32],
+        mut idx: [u32],
+    ) -> i32 = "gv_draco_read"
+    fn meshopt_decode(
+        mode: i32,
+        filter: i32,
+        count: u64,
+        stride: u64,
+        src: [u8],
+        mut dst: [u8],
+    ) -> i32 = "gv_meshopt_decode"
+    fn tex_clear() = "gv_tex_clear"
+    fn tex_add_encoded(data: [u8]) -> i32 = "gv_tex_add_encoded"
+    fn tex_count() -> i32 = "gv_tex_count"
+    fn tex_get_info(slot: i32, mut out_info: [u32]) -> i32 = "gv_tex_get_info"
+    fn tex_resize_slot(slot: i32, max_dim: i32, mode: i32) -> i32 = "gv_tex_resize_slot"
+    fn tex_resize_all(max_dim: i32, mode: i32) -> i32 = "gv_tex_resize_all"
+    fn extra_free() = "gv_extra_free"
+    fn extra_last_error(mut out: [u8]) -> i32 = "gv_extra_last_error"
+    fn extra_format_label(mut out: [u8]) -> i32 = "gv_extra_format_label"
+    fn extra_load(path: [u8], mut counts: [u32]) -> i32 = "gv_extra_load"
+    fn extra_read(
+        mut pos: [f32],
+        mut norm: [f32],
+        mut uv: [f32],
+        mut idx: [u32],
+        mut tri_mats: [u32],
+        mut mat_data: [f32],
+        mut mat_tex: [i32],
+        mut joints: [u16],
+        mut weights: [f32],
+        mut vnode: [u32],
+        mut vskin: [i32],
+    ) = "gv_extra_read"
+    fn fbx_anim_info(clip_idx: u64, mut name_out: [u8], mut out_duration: f32) -> i32 = "gv_fbx_anim_info"
+    fn fbx_eval_pose(
+        clip_idx: u64,
+        time_s: f32,
+        rest_pos: [f32],
+        rest_norm: [f32],
+        joints: [u16],
+        weights: [f32],
+        vert_node: [u32],
+        vert_skin_base: [i32],
+        mut out_pos: [f32],
+        mut out_norm: [f32],
+    ) -> i32 = "gv_fbx_eval_pose"
+    fn exp_last_error(mut out: [u8]) -> i32 = "gv_exp_last_error"
+    fn exp_scene_clear() = "gv_exp_scene_clear"
+    fn exp_scene_add_node(
+        has_matrix: i32,
+        mat16: [f32],
+        tx: f32, ty: f32, tz: f32,
+        qx: f32, qy: f32, qz: f32, qw: f32,
+        sx: f32, sy: f32, sz: f32,
+        children: [u32],
+    ) = "gv_exp_scene_add_node"
+    fn exp_scene_set_roots(roots: [u32]) = "gv_exp_scene_set_roots"
+    fn exp_scene_add_skin(joints: [u32], inv_bind: [f32], joint_base: i32) = "gv_exp_scene_add_skin"
+    fn exp_scene_add_clip(name: [u8]) -> i32 = "gv_exp_scene_add_clip"
+    fn exp_scene_add_channel(
+        clip_idx: u32,
+        target_node: u32,
+        path: u32,
+        interp: u32,
+        times: [f32],
+        vals: [f32],
+    ) = "gv_exp_scene_add_channel"
+    fn export_model(
+        out_path: [u8],
+        fmt_id: i32,
+        include_anim: i32,
+        use_draco: i32,
+        is_fbx_live: i32,
+        scale: f32,
+        ground_center: i32,
+        posed_pos: [f32],
+        posed_norm: [f32],
+        rest_pos: [f32],
+        rest_norm: [f32],
+        uv: [f32],
+        idx: [u32],
+        tri_mats: [u32],
+        mat_data: [f32],
+        mat_tex: [i32],
+        joints: [u16],
+        weights: [f32],
+        vert_node: [u32],
+        vert_skin_base: [i32],
+    ) -> i32 = "gv_export_model"
+    fn mesh_detail_last_error(mut out: [u8]) -> i32 = "gv_mesh_detail_last_error"
+    fn mesh_process(
+        mode: i32,
+        param: f32,
+        preserve_creases: i32,
+        rest_pos: [f32],
+        rest_norm: [f32],
+        uv: [f32],
+        idx: [u32],
+        tri_mats: [u32],
+        joints: [u16],
+        weights: [f32],
+        vert_node: [u32],
+        vert_skin_base: [i32],
+        mut out_counts: [u32],
+    ) -> i32 = "gv_mesh_process"
+    fn mesh_process_read(
+        mut pos: [f32],
+        mut norm: [f32],
+        mut uv: [f32],
+        mut idx: [u32],
+        mut tri_mats: [u32],
+        mut joints: [u16],
+        mut weights: [f32],
+        mut vert_node: [u32],
+        mut vert_skin_base: [i32],
+    ) = "gv_mesh_process_read"
+    fn skin_vertices(
+        rest_pos: [f32],
+        rest_norm: [f32],
+        joints: [u16],
+        weights: [f32],
+        vert_node: [u32],
+        vert_skin_base: [i32],
+        node_mats: [f32],
+        joint_mats: [f32],
+        mut out_pos: [f32],
+        mut out_norm: [f32],
+    ) = "gv_skin_vertices"
+    fn render_mesh(
+        positions: [f32],
+        normals: [f32],
+        uvs: [f32],
+        indices: [u32],
+        tri_mats: [u32],
+        mat_data: [f32],
+        mat_tex: [i32],
+        ex: f32, ey: f32, ez: f32,
+        tx: f32, ty: f32, tz: f32,
+        grid_scale: f32,
+        mode: i32,
+        show_grid: i32,
+        width: i32,
+        height: i32,
+        mut out_rgba: [u8],
+    ) = "gv_render_mesh"
+}
+
+@derive(Copy, Eq)
+pub enum RenderMode {
+    Shaded
+    Wireframe
+    Normals
+}
+
+@derive(Copy)
+pub enum Msg {
+    OpenDialog
+    ExportCurrent
+    BatchConvert
+    SetExportFormat(ExportFormat)
+    ToggleExportAnim
+    ToggleExportDraco
+    ToggleExportGround
+    SetExportScale(f32)
+    SetDetailLevel(DetailLevel)
+    TogglePreserveCreases
+    ExportLodPack
+    SelectTexTarget(i32)
+    ApplyTexPreset(TexResizePreset)
+    ToggleTexUpscale
+    ResetCamera
+    SetMode(RenderMode)
+    ToggleGrid
+    ToggleSpin
+    ToggleAnimPlay
+    RestartAnim
+    ToggleClipDropdownAt { x: f32, y: f32, w: f32, h: f32 }
+    CloseClipDropdown
+    SelectAnimClip(u64)
+    PointerDown { button: ui.Button, x: f32, y: f32, clicks: u32 }
+    PointerMove { x: f32, y: f32 }
+    PointerUp
+    Wheel { dy: f32 }
+}
+
+pub struct AppState {
+    pub model: LoadedModel = LoadedModel {}
+    pub has_model: bool = false
+    pub status_text: str = "Ready — Drag & drop file .glb/.gltf/.fbx/.obj/.stl/.ply dari File Explorer ke jendela ini, atau klik Open File."
+    pub error_text: str = ""
+    pub want_open_dialog: bool = false
+    pub want_export_dialog: bool = false
+    pub want_batch_convert: bool = false
+    pub want_export_lod_pack: bool = false
+    pub want_apply_detail: bool = false
+    pub want_apply_tex_resize: bool = false
+    pub export_opts: ExportOptions = ExportOptions {}
+    pub detail_level: DetailLevel = .Original
+    pub preserve_creases: bool = true
+    pub tex_target: i32 = -1
+    pub tex_preset: TexResizePreset = .Original
+    pub tex_allow_upscale: bool = false
+
+    // Animation playback & ComboBox popover anchor state
+    pub anim_playing: bool = true
+    pub anim_clip: u64 = 0u64
+    pub anim_time: f32 = 0.0
+    pub anim_pose_dirty: bool = false
+    pub clip_dropdown_open: bool = false
+    pub combo_x: f32 = 1000.0
+    pub combo_y: f32 = 240.0
+    pub combo_w: f32 = 228.0
+    pub combo_h: f32 = 30.0
+    pub win_w: f32 = 1280.0
+    pub win_h: f32 = 800.0
+    pub last_tick_ms: u64 = 0u64
+
+    // Camera orbit state
+    pub cam_yaw: f32 = 1.20
+    pub cam_pitch: f32 = 0.24
+    pub cam_dist: f32 = 8.0
+    pub target_x: f32 = 0.0
+    pub target_y: f32 = 0.0
+    pub target_z: f32 = 0.0
+    pub grid_scale: f32 = 1.0
+
+    // Pointer drag state
+    pub dragging: bool = false
+    pub drag_pan: bool = false
+    pub last_x: f32 = 0.0
+    pub last_y: f32 = 0.0
+
+    // Render options & GPU image slot
+    pub render_mode: RenderMode = .Shaded
+    pub show_grid: bool = true
+    pub auto_rotate: bool = false
+    pub dirty_render: bool = true
+    pub vp_w: u64 = 960u64
+    pub vp_h: u64 = 680u64
+    pub rgba_buf: Vec<u8> = []
+    pub vp_image: ui.ImageId = ui.ImageId.none()
+}
+
+priv fn fmt_f32_2(v: f32) -> str {
+    let neg = v < 0.0
+    let a = if neg { -v } else { v }
+    let scaled = (a * 100.0 + 0.5).to_u64()
+    let whole = scaled / 100u64
+    let frac = scaled % 100u64
+    let sign = if neg { "-" } else { "" }
+    if frac < 10u64 { "${sign}${whole}.0${frac}" } else { "${sign}${whole}.${frac}" }
+}
+
+priv fn fmt_deg(rad: f32) -> str {
+    fmt_f32_2(rad * 57.2957795)
+}
+
+priv fn compute_grid_scale(radius: f32) -> f32 {
+    let raw = radius * 0.25
+    if raw >= 25.0 { 25.0 }
+    else if raw >= 10.0 { 10.0 }
+    else if raw >= 5.0 { 5.0 }
+    else if raw >= 2.0 { 2.0 }
+    else if raw >= 1.0 { 1.0 }
+    else if raw >= 0.5 { 0.5 }
+    else { 0.25 }
+}
+
+priv fn reset_camera(mut s: AppState) {
+    if s.has_model {
+        s.target_x = s.model.center_x
+        s.target_y = s.model.center_y
+        s.target_z = s.model.center_z
+        s.cam_dist = s.model.radius * 2.55
+        if s.cam_dist < 0.5 { s.cam_dist = 0.5 }
+        s.grid_scale = compute_grid_scale(s.model.radius)
+    } else {
+        s.target_x = 0.0; s.target_y = 0.0; s.target_z = 0.0
+        s.cam_dist = 8.0
+        s.grid_scale = 1.0
+    }
+    // Front 3/4 view (+Z facing characters look toward camera!)
+    s.cam_yaw = 1.25
+    s.cam_pitch = 0.24
+    s.dirty_render = true
+}
+
+priv fn camera_eye(s: AppState) -> (f32, f32, f32) {
+    let cp = std.f32.cos(s.cam_pitch)
+    let sp = std.f32.sin(s.cam_pitch)
+    let cy = std.f32.cos(s.cam_yaw)
+    let sy = std.f32.sin(s.cam_yaw)
+    (
+        s.target_x + s.cam_dist * cp * cy,
+        s.target_y + s.cam_dist * sp,
+        s.target_z + s.cam_dist * cp * sy,
+    )
+}
+
+priv fn load_file(mut s: AppState, path: str) needs { std.sys.Fs, NativeWin } {
+    try {
+        let m = load_gltf_or_glb(path)?
+        let anim_n = m.animations.len()
+        s.status_text = if anim_n > 0u64 {
+            "Loaded ${m.file_name} (${m.tri_count} tris, ${m.tex_count} tex, ${anim_n} anim)"
+        } else {
+            "Loaded ${m.file_name} (${m.tri_count} tris, ${m.node_count} nodes, ${m.tex_count} tex)"
+        }
+        s.error_text = ""
+        s.model = move m
+        s.has_model = true
+        s.anim_clip = 0u64
+        s.anim_time = 0.0
+        s.anim_pose_dirty = false
+        s.clip_dropdown_open = false
+        s.detail_level = .Original
+        s.want_apply_detail = false
+        s.tex_target = -1
+        s.tex_preset = .Original
+        s.want_apply_tex_resize = false
+        s.anim_playing = s.model.animations.len() > 0u64
+        s.last_tick_ms = NativeWin.time_ms()
+        reset_camera(mut s)
+    } catch {
+        LoadError { detail } => {
+            s.status_text = "Error: $detail"
+            s.error_text = move detail
+        }
+    }
+}
+
+priv fn poll_dropped_path() -> Option<str> needs { NativeWin } {
+    let buf = Vec.filled<u8>(4096u64, 0u8)
+    let sl = buf.items.slice_mut(0u64, 4096u64)
+    let n = NativeWin.poll_dropped_file(mut sl)
+    if n <= 0 { return .None }
+    let slice = buf.view_of()[0u64..n.to_u64()]
+    try { .Some(std.text.from_utf8_slice(slice)?) } catch { std.Malformed { .. } => .None }
+}
+
+priv fn pick_file_via_dialog() -> Option<str> needs { NativeWin } {
+    let buf = Vec.filled<u8>(4096u64, 0u8)
+    let sl = buf.items.slice_mut(0u64, 4096u64)
+    let n = NativeWin.open_file_dialog(mut sl)
+    if n <= 0 { return .None }
+    let slice = buf.view_of()[0u64..n.to_u64()]
+    try { .Some(std.text.from_utf8_slice(slice)?) } catch { std.Malformed { .. } => .None }
+}
+
+priv fn pick_save_via_dialog(default_name: str, fmt: ExportFormat) -> Option<str> needs { NativeWin } {
+    let def_b = std.bytes.of_str(default_name)
+    let buf = Vec.filled<u8>(4096u64, 0u8)
+    let sl = buf.items.slice_mut(0u64, 4096u64)
+    let n = NativeWin.save_file_dialog(def_b.view_of(), export_format_id(fmt), mut sl)
+    if n <= 0 { return .None }
+    let slice = buf.view_of()[0u64..n.to_u64()]
+    try { .Some(std.text.from_utf8_slice(slice)?) } catch { std.Malformed { .. } => .None }
+}
+
+priv fn pick_multi_files_via_dialog() -> Vec<str> needs { NativeWin } {
+    let buf = Vec.filled<u8>(65536u64, 0u8)
+    let sl = buf.items.slice_mut(0u64, 65536u64)
+    let n = NativeWin.open_multi_files_dialog(mut sl)
+    if n <= 0 { return [] }
+    let slice = buf.view_of()[0u64..n.to_u64()]
+    let txt = try { std.text.from_utf8_slice(slice)? } catch { std.Malformed { .. } => "" }
+    split_newline_paths(txt)
+}
+
+priv fn pick_folder_via_dialog() -> Option<str> needs { NativeWin } {
+    let buf = Vec.filled<u8>(4096u64, 0u8)
+    let sl = buf.items.slice_mut(0u64, 4096u64)
+    let n = NativeWin.pick_folder_dialog(mut sl)
+    if n <= 0 { return .None }
+    let slice = buf.view_of()[0u64..n.to_u64()]
+    try { .Some(std.text.from_utf8_slice(slice)?) } catch { std.Malformed { .. } => .None }
+}
+
+priv fn render_viewport(mut s: AppState, mut sh: ui.Window, target_w: u64, target_h: u64) needs { ui.WindowHost, NativeWin } {
+    let rw = if target_w < 160u64 { 160u64 } else if target_w > 1600u64 { 1600u64 } else { target_w }
+    let rh = if target_h < 120u64 { 120u64 } else if target_h > 1000u64 { 1000u64 } else { target_h }
+    let need = rw * rh * 4u64
+    if s.rgba_buf.len() != need {
+        s.rgba_buf = Vec.filled<u8>(need, 0u8)
+    }
+    s.vp_w = rw
+    s.vp_h = rh
+
+    let (ex, ey, ez) = camera_eye(s)
+    let mode_i: i32 = match s.render_mode {
+        .Shaded => 0
+        .Wireframe => 1
+        .Normals => 2
+    }
+    let grid_i: i32 = if s.show_grid { 1 } else { 0 }
+    let out_sl = s.rgba_buf.items.slice_mut(0u64, need)
+
+    if s.has_model {
+        NativeWin.render_mesh(
+            s.model.positions.view_of(),
+            s.model.normals.view_of(),
+            s.model.uvs.view_of(),
+            s.model.indices.view_of(),
+            s.model.tri_mats.view_of(),
+            s.model.mat_data.view_of(),
+            s.model.mat_tex.view_of(),
+            ex, ey, ez,
+            s.target_x, s.target_y, s.target_z,
+            s.grid_scale,
+            mode_i, grid_i,
+            rw.to_i32(), rh.to_i32(),
+            mut out_sl,
+        )
+    } else {
+        let empty_f: [f32] = []
+        let empty_u: [u32] = []
+        let empty_i: [i32] = []
+        NativeWin.render_mesh(
+            empty_f, empty_f, empty_f, empty_u, empty_u, empty_f, empty_i,
+            ex, ey, ez,
+            s.target_x, s.target_y, s.target_z,
+            s.grid_scale,
+            mode_i, grid_i,
+            rw.to_i32(), rh.to_i32(),
+            mut out_sl,
+        )
+    }
+
+    s.vp_image = sh.replace_image(s.vp_image, s.rgba_buf.view_of(), rw, rh)
+    s.dirty_render = false
+}
+
+// ============================================================================
+// Native Blood UI (`pkg/ui`) Declaration & Event Handling
+// ============================================================================
+
+priv fn btn_style(mut v: ui.View<Msg>, active: bool, accent: bool) -> ui.StyleId {
+    if accent {
+        v.style(ui.Style {
+            pad: ui.Insets.xy(12.0, 6.0)
+            radius: 6.0
+            bg: .Some(ui.Color.srgb(37u8, 99u8, 235u8, 1.0))
+            hover_bg: .Some(ui.Color.srgb(59u8, 130u8, 246u8, 1.0))
+            pressed_bg: .Some(ui.Color.srgb(29u8, 78u8, 216u8, 1.0))
+            color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0))
+            font: ui.Font { size_pt: 12.5, face: ui.FACE_SEMIBOLD, explicit_face: true }
+        })
+    } else if active {
+        v.style(ui.Style {
+            pad: ui.Insets.xy(10.0, 6.0)
+            radius: 6.0
+            bg: .Some(ui.Color.srgb(51u8, 65u8, 85u8, 1.0))
+            hover_bg: .Some(ui.Color.srgb(71u8, 85u8, 105u8, 1.0))
+            pressed_bg: .Some(ui.Color.srgb(30u8, 41u8, 59u8, 1.0))
+            border_w: 1.0
+            border: .Some(ui.Color.srgb(96u8, 165u8, 250u8, 0.85))
+            color: .Some(ui.Color.srgb(241u8, 245u8, 249u8, 1.0))
+            font: ui.Font { size_pt: 12.0, face: ui.FACE_MEDIUM, explicit_face: true, align: .Center }
+        })
+    } else {
+        v.style(ui.Style {
+            pad: ui.Insets.xy(10.0, 6.0)
+            radius: 6.0
+            bg: .Some(ui.Color.srgb(30u8, 36u8, 48u8, 1.0))
+            hover_bg: .Some(ui.Color.srgb(44u8, 52u8, 68u8, 1.0))
+            pressed_bg: .Some(ui.Color.srgb(22u8, 27u8, 36u8, 1.0))
+            border_w: 1.0
+            border: .Some(ui.Color.srgb(58u8, 68u8, 86u8, 0.7))
+            color: .Some(ui.Color.srgb(203u8, 213u8, 225u8, 1.0))
+            font: ui.Font { size_pt: 12.0, face: ui.FACE_REGULAR, explicit_face: true, align: .Center }
+        })
+    }
+}
+
+priv fn draw_kv(mut v: ui.View<Msg>, key: str, label: str, value: str, st_k: ui.StyleId, st_v: ui.StyleId) {
+    v.row(key, ui.Box { w: .Fill, h: .Hug, justify: .SpaceBetween, align: .Center }) { mut v =>
+        v.text("${key}_k", label, st_k)
+        v.text("${key}_v", value, st_v)
+    }
+}
+
+priv fn draw_ui(s: AppState, mut v: ui.View<Msg>) {
+    let st_root = v.style(ui.Style { bg: .Some(ui.Color.srgb(15u8, 18u8, 24u8, 1.0)) })
+    let st_bar = v.style(ui.Style {
+        pad: ui.Insets.xy(12.0, 8.0)
+        bg: .Some(ui.Color.srgb(20u8, 24u8, 33u8, 1.0))
+        border_w: 1.0
+        border: .Some(ui.Color.srgb(42u8, 50u8, 66u8, 0.9))
+    })
+    let st_side = v.style(ui.Style {
+        pad: ui.Insets.all(14.0)
+        bg: .Some(ui.Color.srgb(19u8, 23u8, 31u8, 1.0))
+        border_w: 1.0
+        border: .Some(ui.Color.srgb(42u8, 50u8, 66u8, 0.85))
+    })
+    let st_card = v.style(ui.Style {
+        pad: ui.Insets.all(10.0)
+        radius: 8.0
+        bg: .Some(ui.Color.srgb(25u8, 31u8, 42u8, 1.0))
+        border_w: 1.0
+        border: .Some(ui.Color.srgb(48u8, 58u8, 76u8, 0.7))
+    })
+    let st_title = v.style(ui.Style {
+        color: .Some(ui.Color.srgb(248u8, 250u8, 252u8, 1.0))
+        font: ui.Font { size_pt: 13.5, face: ui.FACE_BOLD, explicit_face: true }
+    })
+    let st_sec = v.style(ui.Style {
+        color: .Some(ui.Color.srgb(148u8, 163u8, 184u8, 1.0))
+        font: ui.Font { size_pt: 11.0, face: ui.FACE_SEMIBOLD, explicit_face: true }
+    })
+    let st_k = v.style(ui.Style {
+        color: .Some(ui.Color.srgb(148u8, 163u8, 184u8, 1.0))
+        font: ui.Font { size_pt: 12.0 }
+    })
+    let st_v = v.style(ui.Style {
+        color: .Some(ui.Color.srgb(241u8, 245u8, 249u8, 1.0))
+        font: ui.Font { size_pt: 12.0, face: ui.FACE_TABULAR_MONO, explicit_face: true }
+    })
+    let st_status = v.style(ui.Style {
+        pad: ui.Insets.xy(12.0, 5.0)
+        bg: .Some(ui.Color.srgb(17u8, 21u8, 29u8, 1.0))
+        border_w: 1.0
+        border: .Some(ui.Color.srgb(38u8, 46u8, 62u8, 0.85))
+    })
+    let st_status_txt = v.style(ui.Style {
+        color: .Some(if s.error_text.len() > 0u64 { ui.Color.srgb(248u8, 113u8, 113u8, 1.0) } else { ui.Color.srgb(165u8, 180u8, 200u8, 1.0) })
+        font: ui.Font { size_pt: 11.5 }
+    })
+
+    // Global keyboard shortcuts
+    v.key(ui.KeyIn.Char { ch: 111u32 }, ui.Mods { ctrl: true }, Msg.OpenDialog) // Ctrl+O
+    v.key(ui.KeyIn.Char { ch: 101u32 }, ui.Mods { ctrl: true }, Msg.ExportCurrent) // Ctrl+E
+    v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods {}, Msg.ResetCamera)            // R
+    v.key(ui.KeyIn.Char { ch: 103u32 }, ui.Mods {}, Msg.ToggleGrid)             // G
+    v.key(ui.KeyIn.Char { ch: 112u32 }, ui.Mods {}, Msg.ToggleAnimPlay)         // P
+    v.key(ui.KeyIn.Space, ui.Mods {}, Msg.ToggleSpin)                           // Space
+    v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.CloseClipDropdown)                   // Esc
+
+    let has_anim = s.has_model && s.model.animations.len() > 0u64
+
+    v.stack("app_stack", ui.Box { w: .Fill, h: .Fill, style: st_root }) { mut v =>
+    v.col("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        // ---- 1. Top Toolbar ----
+        v.row("toolbar", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .SpaceBetween, style: st_bar }) { mut v =>
+            v.row("tb_left", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.text("app_title", "PolyCraft 3D", st_title)
+                v.button_styled("btn_open", "Open...", btn_style(mut v, false, true), Msg.OpenDialog)
+                if s.has_model {
+                    let st_exp = v.style(ui.Style {
+                        pad: ui.Insets.xy(11.0, 6.0)
+                        radius: 6.0
+                        bg: .Some(ui.Color.srgb(22u8, 163u8, 74u8, 1.0))
+                        hover_bg: .Some(ui.Color.srgb(34u8, 197u8, 94u8, 1.0))
+                        pressed_bg: .Some(ui.Color.srgb(21u8, 128u8, 61u8, 1.0))
+                        color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0))
+                        font: ui.Font { size_pt: 12.0, face: ui.FACE_SEMIBOLD, explicit_face: true }
+                    })
+                    v.button_styled("btn_export_tb", "Export ${export_format_name(s.export_opts.format)}...", st_exp, Msg.ExportCurrent)
+                }
+                v.button_styled("btn_batch_tb", "Batch...", btn_style(mut v, false, false), Msg.BatchConvert)
+                v.button_styled("btn_reset", "Reset View", btn_style(mut v, false, false), Msg.ResetCamera)
+                if has_anim {
+                    v.button_styled("btn_anim", if s.anim_playing { "Pause" } else { "Play" }, btn_style(mut v, s.anim_playing, false), Msg.ToggleAnimPlay)
+                    let cur_name = s.model.animations[s.anim_clip].name
+                    let chev_tb = if s.clip_dropdown_open { "▲" } else { "▼" }
+                    let st_tb_combo = v.style(ui.Style {
+                        pad: ui.Insets.xy(10.0, 6.0)
+                        radius: 6.0
+                        bg: .Some(if s.clip_dropdown_open { ui.Color.srgb(42u8, 54u8, 74u8, 1.0) } else { ui.Color.srgb(26u8, 32u8, 44u8, 1.0) })
+                        hover_bg: .Some(ui.Color.srgb(40u8, 50u8, 66u8, 1.0))
+                        pressed_bg: .Some(ui.Color.srgb(20u8, 25u8, 34u8, 1.0))
+                        border_w: 1.0
+                        border: .Some(if s.clip_dropdown_open { ui.Color.srgb(96u8, 165u8, 250u8, 0.9) } else { ui.Color.srgb(58u8, 68u8, 86u8, 0.8) })
+                    })
+                    let st_tb_lbl = v.style(ui.Style {
+                        color: .Some(ui.Color.srgb(226u8, 232u8, 240u8, 1.0))
+                        font: ui.Font { size_pt: 12.0, face: ui.FACE_MEDIUM, explicit_face: true }
+                    })
+                    let st_tb_chev = v.style(ui.Style {
+                        color: .Some(ui.Color.srgb(148u8, 163u8, 184u8, 1.0))
+                        font: ui.Font { size_pt: 9.5 }
+                    })
+                    v.row("btn_clip_tb", ui.Box { w: .Fixed { pt: 196.0 }, h: .Hug, gap: 8.0, justify: .SpaceBetween, align: .Center, style: st_tb_combo }) { mut v =>
+                        v.text("tb_clip_txt", cur_name, st_tb_lbl)
+                        v.text("tb_clip_chev", chev_tb, st_tb_chev)
+                    }
+                    v.on_input { move ev =>
+                        match ev.kind {
+                            ui.InputKind.Down { button: .Left, .. } =>
+                                ui.Reply.Send(Msg.ToggleClipDropdownAt { x: ev.rect.x, y: ev.rect.y, w: ev.rect.w, h: ev.rect.h })
+                            _ => ui.Reply.Pass
+                        }
+                    }
+                }
+            }
+            v.row("tb_right", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                v.button_styled("m_shaded", "Shaded", btn_style(mut v, s.render_mode == .Shaded, false), Msg.SetMode(.Shaded))
+                v.button_styled("m_wire", "Wireframe", btn_style(mut v, s.render_mode == .Wireframe, false), Msg.SetMode(.Wireframe))
+                v.button_styled("m_norm", "Normals", btn_style(mut v, s.render_mode == .Normals, false), Msg.SetMode(.Normals))
+                v.button_styled("m_grid", if s.show_grid { "Grid: ON" } else { "Grid: OFF" }, btn_style(mut v, s.show_grid, false), Msg.ToggleGrid)
+                v.button_styled("m_spin", if s.auto_rotate { "Spin: ON" } else { "Spin: OFF" }, btn_style(mut v, s.auto_rotate, false), Msg.ToggleSpin)
+            }
+        }
+
+        // ---- 2. Main Split: 3D Viewport + Right Inspector ----
+        v.row("main_area", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            let st_vp = v.style(ui.Style { bg: .Some(ui.Color.srgb(14u8, 17u8, 23u8, 1.0)), clip_children: true })
+            v.stack("viewport", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: st_vp }) { mut v =>
+                if !s.vp_image.is_none() {
+                    v.image("vp_img", ui.Size { w: s.vp_w.to_f32(), h: s.vp_h.to_f32() }, s.vp_image)
+                }
+                if !s.has_model {
+                    let st_drop = v.style(ui.Style {
+                        pad: ui.Insets.xy(28.0, 24.0)
+                        radius: 12.0
+                        bg: .Some(ui.Color.srgb(20u8, 26u8, 36u8, 0.90))
+                        border_w: 1.5
+                        border: .Some(ui.Color.srgb(59u8, 130u8, 246u8, 0.75))
+                    })
+                    let st_drop_h = v.style(ui.Style {
+                        color: .Some(ui.Color.srgb(241u8, 245u8, 249u8, 1.0))
+                        font: ui.Font { size_pt: 16.0, face: ui.FACE_BOLD, explicit_face: true }
+                    })
+                    let st_drop_sub = v.style(ui.Style {
+                        color: .Some(ui.Color.srgb(148u8, 163u8, 184u8, 1.0))
+                        font: ui.Font { size_pt: 12.5 }
+                    })
+                    v.col("drop_card", ui.Box { w: .Hug, h: .Hug, gap: 10.0, align: .Center, style: st_drop }) { mut v =>
+                        v.text("drop_h", "Drop 3D model file here", st_drop_h)
+                        v.text("drop_sub", "Mendukung .glb, .gltf, .fbx, .obj (+ .mtl), .stl, .ply — seret dari File Explorer atau klik di bawah.", st_drop_sub)
+                        v.button_styled("drop_open_btn", "Open 3D Model...", btn_style(mut v, false, true), Msg.OpenDialog)
+                    }
+                }
+            }
+            v.on_input { move ev =>
+                match ev.kind {
+                    ui.InputKind.Down { button, clicks } =>
+                        ui.Reply.Send(Msg.PointerDown { button, x: ev.x, y: ev.y, clicks })
+                    ui.InputKind.Move =>
+                        ui.Reply.Send(Msg.PointerMove { x: ev.x, y: ev.y })
+                    ui.InputKind.Up { .. } | ui.InputKind.Cancel =>
+                        ui.Reply.Send(Msg.PointerUp)
+                    ui.InputKind.Wheel { dy, .. } =>
+                        ui.Reply.Send(Msg.Wheel { dy })
+                    _ => ui.Reply.Pass
+                }
+            }
+
+            // Right Inspector Panel (scrollable so expanded ComboBox never clips lower sections)
+            v.scroll("inspector_scroll", ui.Box { w: .Fixed { pt: 276.0 }, h: .Fill, style: st_side }) { mut v =>
+                v.col("inspector", ui.Box { w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+                v.text("sec_model", "MODEL INFO", st_sec)
+                v.col("card_model", ui.Box { w: .Fill, h: .Hug, gap: 5.0, style: st_card }) { mut v =>
+                    if s.has_model {
+                        draw_kv(mut v, "kv_file", "File", s.model.file_name, st_k, st_v)
+                        draw_kv(mut v, "kv_fmt", "Format", s.model.format_label, st_k, st_v)
+                        draw_kv(mut v, "kv_nodes", "Nodes", "${s.model.node_count}", st_k, st_v)
+                        draw_kv(mut v, "kv_tris", "Triangles", "${s.model.tri_count}", st_k, st_v)
+                        draw_kv(mut v, "kv_mats", "Materials", "${s.model.mat_count}", st_k, st_v)
+                        draw_kv(mut v, "kv_tex", "Textures", "${s.model.tex_count}", st_k, st_v)
+                        if s.model.joint_count > 0u64 {
+                            draw_kv(mut v, "kv_jnt", "Joints", "${s.model.joint_count}", st_k, st_v)
+                        }
+                    } else {
+                        v.text("no_model", "No model loaded yet.", st_k)
+                    }
+                }
+
+                if has_anim {
+                    let clip = s.model.animations[s.anim_clip]
+                    let n_clips = s.model.animations.len()
+                    v.text("sec_anim", "ANIMATION (${n_clips} CLIPS)", st_sec)
+                    v.col("card_anim", ui.Box { w: .Fill, h: .Hug, gap: 7.0, style: st_card }) { mut v =>
+                        // ---- Standard ComboBox Trigger: Label on Left, Chevron Pinned Flush Right ----
+                        let st_combo = v.style(ui.Style {
+                            pad: ui.Insets.xy(10.0, 7.0)
+                            radius: 6.0
+                            bg: .Some(ui.Color.srgb(17u8, 22u8, 31u8, 1.0))
+                            hover_bg: .Some(ui.Color.srgb(28u8, 36u8, 50u8, 1.0))
+                            pressed_bg: .Some(ui.Color.srgb(14u8, 18u8, 26u8, 1.0))
+                            border_w: 1.0
+                            border: .Some(if s.clip_dropdown_open {
+                                ui.Color.srgb(96u8, 165u8, 250u8, 0.95)
+                            } else {
+                                ui.Color.srgb(68u8, 82u8, 104u8, 0.85)
+                            })
+                        })
+                        let st_combo_txt = v.style(ui.Style {
+                            color: .Some(ui.Color.srgb(241u8, 245u8, 249u8, 1.0))
+                            font: ui.Font { size_pt: 12.0, face: ui.FACE_MEDIUM, explicit_face: true }
+                        })
+                        let st_combo_chev = v.style(ui.Style {
+                            color: .Some(ui.Color.srgb(148u8, 163u8, 184u8, 1.0))
+                            font: ui.Font { size_pt: 9.5 }
+                        })
+                        let chev = if s.clip_dropdown_open { "▲" } else { "▼" }
+                        v.row("combo_trigger", ui.Box { w: .Fill, h: .Hug, gap: 8.0, justify: .SpaceBetween, align: .Center, style: st_combo }) { mut v =>
+                            v.text("combo_val", clip.name, st_combo_txt)
+                            v.text("combo_chev", chev, st_combo_chev)
+                        }
+                        v.on_input { move ev =>
+                            match ev.kind {
+                                ui.InputKind.Down { button: .Left, .. } =>
+                                    ui.Reply.Send(Msg.ToggleClipDropdownAt { x: ev.rect.x, y: ev.rect.y, w: ev.rect.w, h: ev.rect.h })
+                                _ => ui.Reply.Pass
+                            }
+                        }
+
+                        draw_kv(mut v, "kv_atime", "Time", "${fmt_f32_2(s.anim_time)} / ${fmt_f32_2(clip.duration)} s", st_k, st_v)
+                        v.row("anim_btns", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+                            v.button_box("a_play", if s.anim_playing { "Pause" } else { "Play" }, .Fill, .Hug, btn_style(mut v, s.anim_playing, false), Msg.ToggleAnimPlay)
+                            v.button_box("a_restart", "Restart", .Fill, .Hug, btn_style(mut v, false, false), Msg.RestartAnim)
+                        }
+                    }
+                }
+
+                if s.has_model && s.model.tex_infos.len() > 0u64 {
+                    let n_tex = s.model.tex_infos.len()
+                    v.text("sec_tex", "TEXTURES (${n_tex})", st_sec)
+                    v.col("card_tex", ui.Box { w: .Fill, h: .Hug, gap: 6.0, style: st_card }) { mut v =>
+                        let st_trow = v.style(ui.Style {
+                            pad: ui.Insets.xy(8.0, 5.0)
+                            radius: 5.0
+                            bg: .Some(ui.Color.srgb(19u8, 24u8, 34u8, 1.0))
+                            hover_bg: .Some(ui.Color.srgb(32u8, 41u8, 56u8, 1.0))
+                            border_w: 1.0
+                            border: .Some(ui.Color.srgb(44u8, 54u8, 72u8, 0.7))
+                        })
+                        let st_trow_sel = v.style(ui.Style {
+                            pad: ui.Insets.xy(8.0, 5.0)
+                            radius: 5.0
+                            bg: .Some(ui.Color.srgb(37u8, 99u8, 235u8, 0.28))
+                            hover_bg: .Some(ui.Color.srgb(37u8, 99u8, 235u8, 0.40))
+                            border_w: 1.0
+                            border: .Some(ui.Color.srgb(96u8, 165u8, 250u8, 0.9))
+                        })
+
+                        // Target: All Textures button
+                        v.button_box(
+                            "tex_all_btn",
+                            if s.tex_target < 0 { "Target: All Textures (${n_tex})" } else { "Switch Target: All (${n_tex})" },
+                            .Fill, .Hug, btn_style(mut v, s.tex_target < 0, false), Msg.SelectTexTarget(-1),
+                        )
+
+                        // Per-texture resolution list (scrollable if > 4 textures)
+                        let list_h = if n_tex > 4u64 { ui.Sizing.Fixed { pt: 112.0 } } else { ui.Sizing.Hug }
+                        v.scroll("tex_list_scroll", ui.Box { w: .Fill, h: list_h }) { mut v =>
+                            v.col("tex_list_col", ui.Box { w: .Fill, h: .Hug, gap: 3.0 }) { mut v =>
+                                for ti in 0..n_tex {
+                                    let tinfo = s.model.tex_infos[ti]
+                                    let is_sel = s.tex_target == tinfo.slot
+                                    let changed = tinfo.w != tinfo.orig_w || tinfo.h != tinfo.orig_h
+                                    let dim_txt = if changed {
+                                        "${tinfo.orig_w}x${tinfo.orig_h} -> ${tinfo.w}x${tinfo.h}"
+                                    } else {
+                                        "${tinfo.w}x${tinfo.h}"
+                                    }
+                                    v.row("trow_${ti}", ui.Box {
+                                        w: .Fill, h: .Hug, justify: .SpaceBetween, align: .Center,
+                                        style: if is_sel { st_trow_sel } else { st_trow }
+                                    }) { mut v =>
+                                        v.text("tl_${ti}", "Tex #${ti}", st_k)
+                                        v.text("td_${ti}", dim_txt, st_v)
+                                    }
+                                    v.on_click(Msg.SelectTexTarget(tinfo.slot))
+                                }
+                            }
+                        }
+
+                        // Resize presets
+                        let tp = s.tex_preset
+                        v.row("tex_p_row1", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+                            v.button_box("tp_orig", "Orig", .Fill, .Hug, btn_style(mut v, tp == .Original, false), Msg.ApplyTexPreset(.Original))
+                            v.button_box("tp_2048", "2048", .Fill, .Hug, btn_style(mut v, tp == .Max2048, false), Msg.ApplyTexPreset(.Max2048))
+                            v.button_box("tp_1024", "1024", .Fill, .Hug, btn_style(mut v, tp == .Max1024, false), Msg.ApplyTexPreset(.Max1024))
+                            v.button_box("tp_512", "512", .Fill, .Hug, btn_style(mut v, tp == .Max512, false), Msg.ApplyTexPreset(.Max512))
+                        }
+                        v.row("tex_p_row2", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+                            v.button_box("tp_256", "256", .Fill, .Hug, btn_style(mut v, tp == .Max256, false), Msg.ApplyTexPreset(.Max256))
+                            v.button_box("tp_128", "128", .Fill, .Hug, btn_style(mut v, tp == .Max128, false), Msg.ApplyTexPreset(.Max128))
+                            v.button_box("tp_half", "50%", .Fill, .Hug, btn_style(mut v, tp == .Half50, false), Msg.ApplyTexPreset(.Half50))
+                        }
+                        v.button_box(
+                            "tp_upscale",
+                            if s.tex_allow_upscale { "Mode: Exact (Allow Upscale)" } else { "Mode: Downscale Cap Only" },
+                            .Fill, .Hug, btn_style(mut v, s.tex_allow_upscale, false), Msg.ToggleTexUpscale,
+                        )
+                    }
+                }
+
+                v.text("sec_detail", "MESH DETAIL / LOD", st_sec)
+                v.col("card_detail", ui.Box { w: .Fill, h: .Hug, gap: 7.0, style: st_card }) { mut v =>
+                    let dl = s.detail_level
+                    if s.has_model {
+                        let ot = s.model.orig_tri_count
+                        let ct = s.model.tri_count
+                        let pct = if ot > 0u64 { (ct * 100u64) / ot } else { 100u64 }
+                        draw_kv(mut v, "kv_lod_tris", "Active Tris", "${ct} (${pct}%)", st_k, st_v)
+                    } else {
+                        v.text("no_lod_model", "Load a model to adjust LOD / Smooth.", st_k)
+                    }
+
+                    v.row("lod_row1", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+                        v.button_box("dl_100", "100%", .Fill, .Hug, btn_style(mut v, dl == .Original, false), Msg.SetDetailLevel(.Original))
+                        v.button_box("dl_75", "75%", .Fill, .Hug, btn_style(mut v, dl == .Lod75, false), Msg.SetDetailLevel(.Lod75))
+                        v.button_box("dl_50", "50%", .Fill, .Hug, btn_style(mut v, dl == .Lod50, false), Msg.SetDetailLevel(.Lod50))
+                        v.button_box("dl_25", "25%", .Fill, .Hug, btn_style(mut v, dl == .Lod25, false), Msg.SetDetailLevel(.Lod25))
+                        v.button_box("dl_10", "10%", .Fill, .Hug, btn_style(mut v, dl == .Lod10, false), Msg.SetDetailLevel(.Lod10))
+                    }
+                    v.row("lod_row2", ui.Box { w: .Fill, h: .Hug, gap: 5.0 }) { mut v =>
+                        v.button_box("dl_s4", "Smooth 4x", .Fill, .Hug, btn_style(mut v, dl == .Smooth4x, false), Msg.SetDetailLevel(.Smooth4x))
+                        v.button_box("dl_s9", "Smooth 9x", .Fill, .Hug, btn_style(mut v, dl == .Smooth9x, false), Msg.SetDetailLevel(.Smooth9x))
+                    }
+                    v.button_box(
+                        "dl_crease",
+                        if s.preserve_creases { "Keep Sharp Edges (45°): ON" } else { "Keep Sharp Edges: OFF (Organic)" },
+                        .Fill, .Hug, btn_style(mut v, s.preserve_creases, false), Msg.TogglePreserveCreases,
+                    )
+                    v.button_box("btn_lod_pack", "Export LOD Pack (LOD0/1/2)...", .Fill, .Hug, btn_style(mut v, false, false), Msg.ExportLodPack)
+                }
+
+                v.text("sec_convert", "CONVERTER / EXPORT", st_sec)
+                v.col("card_convert", ui.Box { w: .Fill, h: .Hug, gap: 7.0, style: st_card }) { mut v =>
+                    let ef = s.export_opts.format
+                    let is_gltf_t = export_format_is_gltf(ef)
+                    let st_exp_go = v.style(ui.Style {
+                        pad: ui.Insets.xy(10.0, 7.0)
+                        radius: 6.0
+                        bg: .Some(if s.has_model { ui.Color.srgb(22u8, 163u8, 74u8, 1.0) } else { ui.Color.srgb(35u8, 43u8, 56u8, 1.0) })
+                        hover_bg: .Some(if s.has_model { ui.Color.srgb(34u8, 197u8, 94u8, 1.0) } else { ui.Color.srgb(35u8, 43u8, 56u8, 1.0) })
+                        pressed_bg: .Some(ui.Color.srgb(21u8, 128u8, 61u8, 1.0))
+                        color: .Some(if s.has_model { ui.Color.srgb(255u8, 255u8, 255u8, 1.0) } else { ui.Color.srgb(110u8, 122u8, 140u8, 1.0) })
+                        font: ui.Font { size_pt: 12.0, face: ui.FACE_SEMIBOLD, explicit_face: true, align: .Center }
+                    })
+
+                    v.row("fmt_row1", ui.Box { w: .Fill, h: .Hug, gap: 5.0 }) { mut v =>
+                        v.button_box("ef_glb", "GLB", .Fill, .Hug, btn_style(mut v, ef == .Glb, false), Msg.SetExportFormat(.Glb))
+                        v.button_box("ef_gltf", "glTF", .Fill, .Hug, btn_style(mut v, ef == .Gltf, false), Msg.SetExportFormat(.Gltf))
+                        v.button_box("ef_gz", "GLB.GZ", .Fill, .Hug, btn_style(mut v, ef == .GlbGz, false), Msg.SetExportFormat(.GlbGz))
+                    }
+                    v.row("fmt_row2", ui.Box { w: .Fill, h: .Hug, gap: 5.0 }) { mut v =>
+                        v.button_box("ef_obj", "OBJ", .Fill, .Hug, btn_style(mut v, ef == .Obj, false), Msg.SetExportFormat(.Obj))
+                        v.button_box("ef_stl", "STL", .Fill, .Hug, btn_style(mut v, ef == .Stl, false), Msg.SetExportFormat(.Stl))
+                        v.button_box("ef_ply", "PLY", .Fill, .Hug, btn_style(mut v, ef == .Ply, false), Msg.SetExportFormat(.Ply))
+                    }
+
+                    if is_gltf_t {
+                        v.row("exp_opt_gltf", ui.Box { w: .Fill, h: .Hug, gap: 5.0 }) { mut v =>
+                            v.button_box(
+                                "eo_anim",
+                                if s.export_opts.include_anim { "Rig+Anim" } else { "Bake Pose" },
+                                .Fill, .Hug, btn_style(mut v, s.export_opts.include_anim, false), Msg.ToggleExportAnim,
+                            )
+                            v.button_box(
+                                "eo_draco",
+                                if s.export_opts.use_draco { "Draco: ON" } else { "Draco: OFF" },
+                                .Fill, .Hug, btn_style(mut v, s.export_opts.use_draco, false), Msg.ToggleExportDraco,
+                            )
+                        }
+                    }
+
+                    v.button_box(
+                        "eo_ground",
+                        if s.export_opts.ground_center { "Ground & Center (Y=0): ON" } else { "Ground & Center (Y=0): OFF" },
+                        .Fill, .Hug, btn_style(mut v, s.export_opts.ground_center, false), Msg.ToggleExportGround,
+                    )
+
+                    let sc = s.export_opts.scale
+                    v.row("exp_scale_row", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+                        v.button_box("sc_001", "0.01x", .Fill, .Hug, btn_style(mut v, std.f32.abs(sc - 0.01) < 0.001, false), Msg.SetExportScale(0.01))
+                        v.button_box("sc_01", "0.1x", .Fill, .Hug, btn_style(mut v, std.f32.abs(sc - 0.1) < 0.01, false), Msg.SetExportScale(0.1))
+                        v.button_box("sc_1", "1x", .Fill, .Hug, btn_style(mut v, std.f32.abs(sc - 1.0) < 0.01, false), Msg.SetExportScale(1.0))
+                        v.button_box("sc_10", "10x", .Fill, .Hug, btn_style(mut v, std.f32.abs(sc - 10.0) < 0.1, false), Msg.SetExportScale(10.0))
+                        v.button_box("sc_100", "100x", .Fill, .Hug, btn_style(mut v, std.f32.abs(sc - 100.0) < 0.5, false), Msg.SetExportScale(100.0))
+                    }
+
+                    v.button_box("btn_exp_now", "Export as .${export_format_ext(ef)}...", .Fill, .Hug, st_exp_go, Msg.ExportCurrent)
+                    v.button_box("btn_batch_now", "Batch Convert Files...", .Fill, .Hug, btn_style(mut v, false, false), Msg.BatchConvert)
+                }
+
+                v.text("sec_bounds", "DIMENSIONS (W x H x D)", st_sec)
+                v.col("card_bounds", ui.Box { w: .Fill, h: .Hug, gap: 5.0, style: st_card }) { mut v =>
+                    if s.has_model {
+                        let dx = s.model.max_x - s.model.min_x
+                        let dy = s.model.max_y - s.model.min_y
+                        let dz = s.model.max_z - s.model.min_z
+                        draw_kv(mut v, "kv_dx", "Width (X)", fmt_f32_2(dx), st_k, st_v)
+                        draw_kv(mut v, "kv_dy", "Height (Y)", fmt_f32_2(dy), st_k, st_v)
+                        draw_kv(mut v, "kv_dz", "Depth (Z)", fmt_f32_2(dz), st_k, st_v)
+                    } else {
+                        v.text("no_bounds", "-", st_k)
+                    }
+                }
+
+                v.text("sec_cam", "CAMERA", st_sec)
+                v.col("card_cam", ui.Box { w: .Fill, h: .Hug, gap: 5.0, style: st_card }) { mut v =>
+                    draw_kv(mut v, "kv_dist", "Distance", fmt_f32_2(s.cam_dist), st_k, st_v)
+                    draw_kv(mut v, "kv_yaw", "Yaw", "${fmt_deg(s.cam_yaw)} deg", st_k, st_v)
+                    draw_kv(mut v, "kv_pitch", "Pitch", "${fmt_deg(s.cam_pitch)} deg", st_k, st_v)
+                }
+
+                v.text("sec_help", "CONTROLS", st_sec)
+                v.col("card_help", ui.Box { w: .Fill, h: .Hug, gap: 3.0, style: st_card }) { mut v =>
+                    v.text("h1", "Left Drag : Orbit camera", st_k)
+                    v.text("h2", "Right Drag : Pan camera", st_k)
+                    v.text("h3", "Wheel : Zoom | R : Reset", st_k)
+                    v.text("h4", "P : Play/Pause Animation", st_k)
+                    v.text("h5", "Ctrl+O : Open | Ctrl+E : Export", st_k)
+                }
+                }
+            }
+        }
+
+        // ---- 3. Bottom Status Bar ----
+        v.row("statusbar", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween, style: st_status }) { mut v =>
+            v.text("st_msg", s.status_text, st_status_txt)
+            v.text("st_hint", "PolyCraft 3D — Native Blood UI (Win32 + D3D12)", st_k)
+        }
+    }
+
+    // ---- 4. Floating ComboBox Popover Overlay (click ANYWHERE outside to dismiss!) ----
+    if has_anim && s.clip_dropdown_open {
+        let n_clips = s.model.animations.len()
+        let menu_w = if s.combo_w >= 180.0 { s.combo_w } else { 228.0 }
+        let est_h = if n_clips > 7u64 { 218.0f32 } else { (n_clips.to_f32() * 29.0) + 14.0 }
+        let raw_x = s.combo_x
+        let max_x = if s.win_w > menu_w + 8.0 { s.win_w - menu_w - 8.0 } else { 8.0 }
+        let menu_x = std.f32.clamp(raw_x, 8.0, max_x)
+        let below_y = s.combo_y + s.combo_h + 4.0
+        let menu_y = if below_y + est_h > s.win_h - 8.0 && s.combo_y > est_h + 8.0 {
+            s.combo_y - est_h - 4.0
+        } else {
+            below_y
+        }
+
+        let st_ov = v.style(ui.Style { overlay: true, blocks_input: true })
+        let st_clear = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
+        let st_menu = v.style(ui.Style {
+            overlay: true
+            blocks_input: true
+            pad: ui.Insets.all(5.0)
+            radius: 8.0
+            bg: .Some(ui.Color.srgb(20u8, 25u8, 35u8, 1.0))
+            border_w: 1.0
+            border: .Some(ui.Color.srgb(76u8, 92u8, 118u8, 0.95))
+            shadow_blur: 16.0
+            shadow_dy: 6.0
+            shadow_alpha: 0.45
+        })
+        let st_item = v.style(ui.Style {
+            pad: ui.Insets.xy(8.0, 6.0)
+            radius: 5.0
+            bg: .Some(ui.Color.srgb(20u8, 25u8, 35u8, 0.0))
+            hover_bg: .Some(ui.Color.srgb(38u8, 49u8, 68u8, 1.0))
+            pressed_bg: .Some(ui.Color.srgb(30u8, 58u8, 138u8, 0.85))
+        })
+        let st_item_sel = v.style(ui.Style {
+            pad: ui.Insets.xy(8.0, 6.0)
+            radius: 5.0
+            bg: .Some(ui.Color.srgb(37u8, 99u8, 235u8, 0.34))
+            hover_bg: .Some(ui.Color.srgb(37u8, 99u8, 235u8, 0.50))
+            pressed_bg: .Some(ui.Color.srgb(29u8, 78u8, 216u8, 0.65))
+        })
+        let st_txt = v.style(ui.Style {
+            color: .Some(ui.Color.srgb(214u8, 224u8, 236u8, 1.0))
+            font: ui.Font { size_pt: 12.0 }
+        })
+        let st_txt_sel = v.style(ui.Style {
+            color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0))
+            font: ui.Font { size_pt: 12.0, face: ui.FACE_SEMIBOLD, explicit_face: true }
+        })
+        let st_dur = v.style(ui.Style {
+            color: .Some(ui.Color.srgb(148u8, 163u8, 184u8, 1.0))
+            font: ui.Font { size_pt: 11.0, face: ui.FACE_TABULAR_MONO, explicit_face: true }
+        })
+
+        v.stack("combo_overlay", ui.Box { w: .Fill, h: .Fill, style: st_ov }) { mut v =>
+            v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.CloseClipDropdown)
+            // Full-window transparent click-outside dismiss backdrop
+            v.rect("combo_backdrop", ui.Box { w: .Fill, h: .Fill, style: st_clear })
+            v.on_click(Msg.CloseClipDropdown)
+
+            // Floating menu positioned precisely under the clicked ComboBox
+            let pos_pad = ui.Insets { left: menu_x, top: menu_y, right: 0.0, bottom: 0.0 }
+            v.col("combo_pos", ui.Box { w: .Fill, h: .Fill, pad: pos_pad }) { mut v =>
+                let list_h = if n_clips > 7u64 { ui.Sizing.Fixed { pt: 204.0 } } else { ui.Sizing.Hug }
+                v.col("combo_popup", ui.Box { w: .Fixed { pt: menu_w }, h: .Hug, style: st_menu }) { mut v =>
+                    v.scroll("combo_list", ui.Box { w: .Fill, h: list_h }) { mut v =>
+                        v.col("combo_items", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+                            for ci in 0..n_clips {
+                                let c = s.model.animations[ci]
+                                let is_sel = ci == s.anim_clip
+                                let mark = if is_sel { "✓ " } else { "   " }
+                                v.row("clip_opt_${ci}", ui.Box {
+                                    w: .Fill, h: .Hug, gap: 8.0, justify: .SpaceBetween, align: .Center,
+                                    style: if is_sel { st_item_sel } else { st_item }
+                                }) { mut v =>
+                                    v.text("clip_n_${ci}", "${mark}${c.name}", if is_sel { st_txt_sel } else { st_txt })
+                                    v.text("clip_d_${ci}", "${fmt_f32_2(c.duration)}s", st_dur)
+                                }
+                                v.on_click(Msg.SelectAnimClip(ci))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+}
+
+priv fn on_msg(mut s: AppState, move msg: Msg, move sink: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .OpenDialog => { s.want_open_dialog = true }
+        .ExportCurrent => {
+            if s.has_model { s.want_export_dialog = true }
+            else { s.status_text = "Buka model 3D dulu sebelum Export, atau gunakan Batch Convert." }
+        }
+        .BatchConvert => { s.want_batch_convert = true }
+        .SetExportFormat(fmt) => { s.export_opts.format = fmt }
+        .ToggleExportAnim => { s.export_opts.include_anim = !s.export_opts.include_anim }
+        .ToggleExportDraco => { s.export_opts.use_draco = !s.export_opts.use_draco }
+        .ToggleExportGround => { s.export_opts.ground_center = !s.export_opts.ground_center }
+        .SetExportScale(sc) => { s.export_opts.scale = sc }
+        .SetDetailLevel(dl) => {
+            s.detail_level = dl
+            if s.has_model { s.want_apply_detail = true }
+        }
+        .TogglePreserveCreases => {
+            s.preserve_creases = !s.preserve_creases
+            if s.has_model && (s.detail_level == .Smooth4x || s.detail_level == .Smooth9x) {
+                s.want_apply_detail = true
+            }
+        }
+        .ExportLodPack => {
+            if s.has_model { s.want_export_lod_pack = true }
+            else { s.status_text = "Buka model 3D dulu sebelum Export LOD Pack." }
+        }
+        .SelectTexTarget(slot) => { s.tex_target = slot }
+        .ApplyTexPreset(p) => {
+            s.tex_preset = p
+            if s.has_model && s.model.tex_infos.len() > 0u64 {
+                s.want_apply_tex_resize = true
+            }
+        }
+        .ToggleTexUpscale => {
+            s.tex_allow_upscale = !s.tex_allow_upscale
+            if s.has_model && s.model.tex_infos.len() > 0u64 && s.tex_preset != .Original && s.tex_preset != .Half50 {
+                s.want_apply_tex_resize = true
+            }
+        }
+        .ResetCamera => { reset_camera(mut s) }
+        .SetMode(m) => { s.render_mode = m; s.dirty_render = true }
+        .ToggleGrid => { s.show_grid = !s.show_grid; s.dirty_render = true }
+        .ToggleSpin => { s.auto_rotate = !s.auto_rotate }
+        .ToggleAnimPlay => {
+            if s.has_model && s.model.animations.len() > 0u64 {
+                s.anim_playing = !s.anim_playing
+            }
+        }
+        .RestartAnim => {
+            if s.has_model && s.model.animations.len() > 0u64 {
+                s.anim_time = 0.0
+                s.anim_pose_dirty = true
+                s.dirty_render = true
+            }
+        }
+        .ToggleClipDropdownAt { x, y, w, h } => {
+            if s.has_model && s.model.animations.len() > 0u64 {
+                if s.clip_dropdown_open {
+                    s.clip_dropdown_open = false
+                } else {
+                    s.combo_x = x
+                    s.combo_y = y
+                    s.combo_w = w
+                    s.combo_h = h
+                    s.clip_dropdown_open = true
+                }
+            }
+        }
+        .CloseClipDropdown => {
+            s.clip_dropdown_open = false
+        }
+        .SelectAnimClip(idx) => {
+            if s.has_model && idx < s.model.animations.len() {
+                s.anim_clip = idx
+                s.anim_time = 0.0
+                s.anim_playing = true
+                s.anim_pose_dirty = true
+                s.clip_dropdown_open = false
+                s.dirty_render = true
+            }
+        }
+        .PointerDown { button, x, y, clicks } => {
+            s.clip_dropdown_open = false
+            if button == .Left && clicks >= 2u32 {
+                reset_camera(mut s)
+            } else {
+                s.dragging = true
+                s.drag_pan = (button == .Right || button == .Middle)
+                s.last_x = x
+                s.last_y = y
+            }
+        }
+        .PointerMove { x, y } => {
+            if s.dragging {
+                let dx = x - s.last_x
+                let dy = y - s.last_y
+                s.last_x = x
+                s.last_y = y
+                if s.drag_pan {
+                    let pan_speed = s.cam_dist * 0.0018
+                    let sy = std.f32.sin(s.cam_yaw)
+                    let cy = std.f32.cos(s.cam_yaw)
+                    s.target_x = s.target_x - (-sy) * dx * pan_speed
+                    s.target_z = s.target_z - cy * dx * pan_speed
+                    s.target_y = s.target_y + dy * pan_speed
+                } else {
+                    s.cam_yaw = s.cam_yaw + dx * 0.0075
+                    let next_p = s.cam_pitch + dy * 0.0075
+                    s.cam_pitch = std.f32.clamp(next_p, -1.48, 1.48)
+                }
+                s.dirty_render = true
+            }
+        }
+        .PointerUp => { s.dragging = false }
+        .Wheel { dy } => {
+            let factor = if dy > 0.0 { 1.12f32 } else { 0.89f32 }
+            let next_d = s.cam_dist * factor
+            let min_d = if s.has_model { s.model.radius * 0.25 } else { 0.5 }
+            let max_d = if s.has_model { s.model.radius * 18.0 } else { 100.0 }
+            s.cam_dist = std.f32.clamp(next_d, min_d, max_d)
+            s.dirty_render = true
+        }
+    }
+    move sink
+}
+
+pub fn run_viewer() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, ui.WindowHost, NativeWin } {
+    let init_w = 1280.0f32
+    let init_h = 800.0f32
+    let sh = ui.Window.open(init_w, init_h, "PolyCraft 3D", .Dark, ui.SurfaceMode.Standard {})
+    if !sh.is_open() { return 2u8 }
+    defer sh.close()
+
+    let _ = NativeWin.install_drop_hook()
+
+    let scene = ui.Scene.open<Msg>(512u64, init_w, init_h)
+    let state = AppState { last_tick_ms: NativeWin.time_ms() }
+
+    let args = std.os.args()
+    if args.len() > 0u64 {
+        load_file(mut state, args[0])
+        if state.has_model {
+            let _ = sh.set_title("PolyCraft 3D — ${state.model.file_name}")
+        }
+    }
+
+    let empty_ev = ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 }
+    let ev_buf = Vec.filled<ui.engine.HostEvent>(32u64, empty_ev)
+    let text = ui.OutlineText {}
+
+    loop {
+        let now_ms = NativeWin.time_ms()
+        let dt_ms = if now_ms > state.last_tick_ms { now_ms - state.last_tick_ms } else { 0u64 }
+        state.last_tick_ms = now_ms
+        let dt_s = std.f32.min(dt_ms.to_f32() * 0.001, 0.05)
+
+        // 1. Poll Windows File Explorer drag-and-drop
+        if poll_dropped_path() is .Some(dpath) {
+            load_file(mut state, dpath)
+            if state.has_model {
+                let _ = sh.set_title("PolyCraft 3D — ${state.model.file_name}")
+            }
+            scene.invalidate()
+        }
+
+        // 2. Open File Dialog when triggered
+        if state.want_open_dialog {
+            state.want_open_dialog = false
+            if pick_file_via_dialog() is .Some(fpath) {
+                load_file(mut state, fpath)
+                if state.has_model {
+                    let _ = sh.set_title("PolyCraft 3D — ${state.model.file_name}")
+                }
+            }
+            state.last_tick_ms = NativeWin.time_ms()
+            scene.invalidate()
+        }
+
+        // 2a. Apply Mesh Detail (LOD Simplify / Smooth Subdivide) non-destructively
+        if state.want_apply_detail {
+            state.want_apply_detail = false
+            if state.has_model {
+                try {
+                    apply_mesh_detail(
+                        mut state.model, state.detail_level, state.preserve_creases,
+                        state.anim_clip, state.anim_time,
+                    )?
+                    state.error_text = ""
+                    state.status_text = "Detail: ${detail_level_label(state.detail_level)} (${state.model.orig_tri_count} -> ${state.model.tri_count} tris)"
+                    state.dirty_render = true
+                } catch {
+                    LoadError { detail } => {
+                        state.status_text = "Detail error: $detail"
+                        state.error_text = move detail
+                    }
+                }
+            }
+            state.last_tick_ms = NativeWin.time_ms()
+            scene.invalidate()
+        }
+
+        // 2a2. Resize Texture(s) non-destructively (Global or Single Slot)
+        if state.want_apply_tex_resize {
+            state.want_apply_tex_resize = false
+            if state.has_model && state.model.tex_infos.len() > 0u64 {
+                apply_tex_resize(mut state.model, state.tex_target, state.tex_preset, state.tex_allow_upscale)
+                let lbl = tex_preset_label(state.tex_preset)
+                if state.tex_target < 0 {
+                    state.status_text = "Textures resized (All ${state.model.tex_infos.len()} tex -> ${lbl})"
+                } else {
+                    let ti = state.tex_target.to_u64()
+                    if ti < state.model.tex_infos.len() {
+                        let t = state.model.tex_infos[ti]
+                        state.status_text = "Texture #${ti} resized -> ${t.w}x${t.h}"
+                    }
+                }
+                state.error_text = ""
+                state.dirty_render = true
+            }
+            state.last_tick_ms = NativeWin.time_ms()
+            scene.invalidate()
+        }
+
+        // 2b. Single-File Export Dialog when triggered
+        if state.want_export_dialog {
+            state.want_export_dialog = false
+            if state.has_model {
+                let stem = stem_of_filename(state.model.file_name)
+                let ext = export_format_ext(state.export_opts.format)
+                let def_name = "${stem}.${ext}"
+                if pick_save_via_dialog(def_name, state.export_opts.format) is .Some(out_path) {
+                    try {
+                        export_loaded_model(state.model, out_path, state.export_opts)?
+                        state.error_text = ""
+                        state.status_text = "Exported successfully -> ${basename_of(out_path)}"
+                    } catch {
+                        LoadError { detail } => {
+                            state.status_text = "Export error: $detail"
+                            state.error_text = move detail
+                        }
+                    }
+                }
+            }
+            state.last_tick_ms = NativeWin.time_ms()
+            scene.invalidate()
+        }
+
+        // 2c. Batch Convert Multi-File -> Output Folder
+        if state.want_batch_convert {
+            state.want_batch_convert = false
+            let files = pick_multi_files_via_dialog()
+            if files.len() > 0u64 {
+                if pick_folder_via_dialog() is .Some(out_dir) {
+                    let prev_path = if state.has_model { state.model.file_path.clone() } else { "" }
+                    let res = batch_convert_files(
+                        files.view_of(), out_dir, state.export_opts,
+                        state.detail_level, state.preserve_creases,
+                        state.tex_preset, state.tex_allow_upscale,
+                    )
+                    let ext = export_format_ext(state.export_opts.format)
+                    if res.fail_count == 0u64 {
+                        state.error_text = ""
+                        state.status_text = "Batch converted ${res.ok_count}/${files.len()} files -> .${ext}"
+                    } else {
+                        state.error_text = res.last_error
+                        state.status_text = "Batch done: ${res.ok_count} OK, ${res.fail_count} failed (${state.error_text})"
+                    }
+                    // Restore previously viewed model's textures/live FBX state
+                    if prev_path.len() > 0u64 {
+                        let saved_status = state.status_text.clone()
+                        let saved_err = state.error_text.clone()
+                        load_file(mut state, prev_path)
+                        state.status_text = saved_status
+                        state.error_text = saved_err
+                    }
+                }
+            }
+            state.last_tick_ms = NativeWin.time_ms()
+            scene.invalidate()
+        }
+
+        // 2d. Export 3-Tier LOD Pack (LOD0 100%, LOD1 50%, LOD2 25%) into chosen folder
+        if state.want_export_lod_pack {
+            state.want_export_lod_pack = false
+            if state.has_model {
+                if pick_folder_via_dialog() is .Some(out_dir) {
+                    try {
+                        let cnt = export_lod_pack(
+                            mut state.model, out_dir, state.export_opts,
+                            state.anim_clip, state.anim_time,
+                            state.detail_level, state.preserve_creases,
+                        )?
+                        let ext = export_format_ext(state.export_opts.format)
+                        state.error_text = ""
+                        state.status_text = "Exported LOD Pack (${cnt} files: LOD0/LOD1/LOD2 .${ext})"
+                        state.dirty_render = true
+                    } catch {
+                        LoadError { detail } => {
+                            state.status_text = "LOD Pack error: $detail"
+                            state.error_text = move detail
+                        }
+                    }
+                }
+            }
+            state.last_tick_ms = NativeWin.time_ms()
+            scene.invalidate()
+        }
+
+        // 3. Advance skeletal / node animation in real time (or re-evaluate after clip switch/restart)
+        let animating = state.has_model && state.anim_playing && state.model.animations.len() > 0u64
+        if state.anim_pose_dirty && state.has_model {
+            state.anim_pose_dirty = false
+            evaluate_pose(mut state.model, state.anim_clip, state.anim_time)
+            state.dirty_render = true
+        } else if animating && dt_s > 0.0 {
+            let dur = state.model.animations[state.anim_clip].duration
+            if dur > 1.0e-5 {
+                state.anim_time = std.f32.rem_euclid(state.anim_time + dt_s, dur)
+            }
+            evaluate_pose(mut state.model, state.anim_clip, state.anim_time)
+            state.dirty_render = true
+        }
+
+        // 4. Auto-spin camera if enabled
+        if state.auto_rotate && state.has_model {
+            state.cam_yaw = state.cam_yaw + dt_s * 0.85
+            state.dirty_render = true
+        }
+
+        // 5. Match 3D viewport pixel resolution to current window size
+        let vp = scene.vp()
+        state.win_w = vp.w
+        state.win_h = vp.h
+        let want_w = if vp.w > 292.0 { (vp.w - 276.0).to_u64() } else { 320u64 }
+        let want_h = if vp.h > 100.0 { (vp.h - 76.0).to_u64() } else { 240u64 }
+        if want_w != state.vp_w || want_h != state.vp_h {
+            state.dirty_render = true
+        }
+
+        // 6. Render 3D scene & upload RGBA frame directly to D3D12 image slot
+        if state.dirty_render {
+            render_viewport(mut state, mut sh, want_w, want_h)
+            scene.invalidate()
+        }
+
+        // 7. Step Blood UI & present frame via D3D12 / DirectComposition
+        let kind = scene.step_host_with(state, mut sh, draw_ui)
+        let active = scene.wants_frame() || state.auto_rotate || animating
+        let _ = sh.present(mut scene, kind, active)
+
+        // 8. Poll OS events
+        let wait_ms = if animating || state.auto_rotate { 8u64 } else { 16u64 }
+        let evs = ev_buf.items.slice_mut(0u64, 32u64)
+        let alive = sh.poll_inputs_with(wait_ms, mut evs, mut scene, mut state, text, draw_ui, on_msg)
+        if !alive { break }
+    }
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, NativeWin } {
+        run_viewer()
+    }
+}

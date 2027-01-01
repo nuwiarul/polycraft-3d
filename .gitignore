@@ -1,0 +1,20 @@
+# Built executables & distribution artifacts
+dist/
+*.exe
+*.pdb
+*.ilk
+*.obj
+
+# Temporary test outputs
+_test_*
+*_LOD0.*
+*_LOD1.*
+*_LOD2.*
+*.tmp.glb
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

@@ -1,0 +1,484 @@
+/// 3D Model Converter, LOD/Smooth Detail & Texture Resizer pipeline for PolyCraft 3D.
+/// Supports converting between glTF/GLB, Autodesk FBX, Wavefront OBJ (+MTL+PNG),
+/// Binary STL, Binary PLY, and Gzip GLB (.glb.gz) with optional Draco compression,
+/// full skeletal skinning & multi-clip animations, scale multiplier, and Ground Y=0 centering.
+namespace polycraft_3d
+
+@derive(Copy, Eq)
+pub enum TexResizePreset {
+    Original
+    Max2048
+    Max1024
+    Max512
+    Max256
+    Max128
+    Half50
+}
+
+pub fn tex_preset_label(p: TexResizePreset) -> str {
+    match p {
+        .Original => "Original"
+        .Max2048 => "2048"
+        .Max1024 => "1024"
+        .Max512 => "512"
+        .Max256 => "256"
+        .Max128 => "128"
+        .Half50 => "50%"
+    }
+}
+
+priv fn tex_preset_args(p: TexResizePreset, allow_upscale: bool) -> (i32, i32) {
+    let cap_mode: i32 = if allow_upscale { 3 } else { 1 }
+    match p {
+        .Original => (0, 0)
+        .Max2048 => (2048, cap_mode)
+        .Max1024 => (1024, cap_mode)
+        .Max512 => (512, cap_mode)
+        .Max256 => (256, cap_mode)
+        .Max128 => (128, cap_mode)
+        .Half50 => (0, 2)
+    }
+}
+
+/// Resizes either a single texture slot (`target_slot >= 0`) or all textures (`target_slot < 0`)
+/// non-destructively from original RGBA data and refreshes `m.tex_infos`.
+pub fn apply_tex_resize(
+    mut m: LoadedModel,
+    target_slot: i32,
+    preset: TexResizePreset,
+    allow_upscale: bool,
+) needs { NativeWin } {
+    let (max_dim, mode) = tex_preset_args(preset, allow_upscale)
+    if target_slot < 0 {
+        let _ = NativeWin.tex_resize_all(max_dim, mode)
+    } else {
+        let _ = NativeWin.tex_resize_slot(target_slot, max_dim, mode)
+    }
+    refresh_tex_infos(mut m)
+}
+
+@derive(Copy, Eq)
+pub enum DetailLevel {
+    Original
+    Lod75
+    Lod50
+    Lod25
+    Lod10
+    Smooth4x
+    Smooth9x
+}
+
+pub fn detail_level_label(d: DetailLevel) -> str {
+    match d {
+        .Original => "100% (Original)"
+        .Lod75 => "75% LOD"
+        .Lod50 => "50% (LOD1)"
+        .Lod25 => "25% (LOD2)"
+        .Lod10 => "10% (LOD3)"
+        .Smooth4x => "Smooth 4x"
+        .Smooth9x => "Smooth 9x"
+    }
+}
+
+priv fn read_detail_error(fallback: str) -> str needs { NativeWin } {
+    let buf = Vec.filled<u8>(512u64, 0u8)
+    let sl = buf.items.slice_mut(0u64, 512u64)
+    let n = NativeWin.mesh_detail_last_error(mut sl)
+    if n <= 0 { return fallback.clone() }
+    try { std.text.from_utf8_slice(buf.view_of()[0u64..n.to_u64()])? } catch { _ => fallback.clone() }
+}
+
+/// Non-destructively applies LOD simplification or Smooth PN-Triangle subdivision
+/// starting from `m.orig_*`, then re-evaluates the active skeletal/animation pose.
+pub fn apply_mesh_detail(
+    mut m: LoadedModel,
+    level: DetailLevel,
+    preserve_creases: bool,
+    clip_idx: u64,
+    time_s: f32,
+) needs { NativeWin } fails { LoadError } {
+    if m.orig_tri_count == 0u64 { return }
+
+    if level == .Original {
+        m.rest_positions = m.orig_rest_positions.clone()
+        m.rest_normals = m.orig_rest_normals.clone()
+        m.uvs = m.orig_uvs.clone()
+        m.indices = m.orig_indices.clone()
+        m.tri_mats = m.orig_tri_mats.clone()
+        m.joints = m.orig_joints.clone()
+        m.weights = m.orig_weights.clone()
+        m.vert_node = m.orig_vert_node.clone()
+        m.vert_skin_base = m.orig_vert_skin_base.clone()
+        m.vert_count = m.orig_vert_count
+        m.tri_count = m.orig_tri_count
+        evaluate_pose(mut m, clip_idx, time_s)
+        return
+    }
+
+    let (mode, param): (i32, f32) = match level {
+        .Lod75 => (1, 0.75)
+        .Lod50 => (1, 0.50)
+        .Lod25 => (1, 0.25)
+        .Lod10 => (1, 0.10)
+        .Smooth4x => (2, 2.0)
+        .Smooth9x => (2, 3.0)
+        .Original => (0, 1.0)
+    }
+
+    let counts = Vec.filled<u32>(5u64, 0u32)
+    let csl = counts.items.slice_mut(0u64, 5u64)
+    let ok = NativeWin.mesh_process(
+        mode, param, if preserve_creases { 1 } else { 0 },
+        m.orig_rest_positions.view_of(),
+        m.orig_rest_normals.view_of(),
+        m.orig_uvs.view_of(),
+        m.orig_indices.view_of(),
+        m.orig_tri_mats.view_of(),
+        m.orig_joints.view_of(),
+        m.orig_weights.view_of(),
+        m.orig_vert_node.view_of(),
+        m.orig_vert_skin_base.view_of(),
+        mut csl,
+    )
+    if ok == 0 {
+        fail LoadError { detail: read_detail_error("Gagal memproses Mesh Detail / LOD") }
+    }
+
+    let vc = counts[0].to_u64()
+    let ic = counts[1].to_u64()
+    let tc = counts[2].to_u64()
+    let has_jw = counts[3] != 0u32
+    let has_vn = counts[4] != 0u32
+
+    let new_pos = Vec.filled<f32>(vc * 3u64, 0.0)
+    let new_norm = Vec.filled<f32>(vc * 3u64, 0.0)
+    let new_uv = Vec.filled<f32>(vc * 2u64, 0.0)
+    let new_idx = Vec.filled<u32>(ic, 0u32)
+    let new_tm = Vec.filled<u32>(tc, 0u32)
+    let j_len = if has_jw { vc * 4u64 } else { 0u64 }
+    let v_len = if has_vn { vc } else { 0u64 }
+    let new_j = Vec.filled<u16>(j_len, 0u16)
+    let new_w = Vec.filled<f32>(j_len, 0.0)
+    let new_vn = Vec.filled<u32>(v_len, 0u32)
+    let new_vs = Vec.filled<i32>(v_len, -1)
+
+    {
+        let p_sl = new_pos.items.slice_mut(0u64, vc * 3u64)
+        let n_sl = new_norm.items.slice_mut(0u64, vc * 3u64)
+        let u_sl = new_uv.items.slice_mut(0u64, vc * 2u64)
+        let i_sl = new_idx.items.slice_mut(0u64, ic)
+        let tm_sl = new_tm.items.slice_mut(0u64, tc)
+        let j_sl = new_j.items.slice_mut(0u64, j_len)
+        let w_sl = new_w.items.slice_mut(0u64, j_len)
+        let vn_sl = new_vn.items.slice_mut(0u64, v_len)
+        let vs_sl = new_vs.items.slice_mut(0u64, v_len)
+        NativeWin.mesh_process_read(
+            mut p_sl, mut n_sl, mut u_sl, mut i_sl, mut tm_sl,
+            mut j_sl, mut w_sl, mut vn_sl, mut vs_sl,
+        )
+    }
+
+    m.rest_positions = move new_pos
+    m.rest_normals = move new_norm
+    m.uvs = move new_uv
+    m.indices = move new_idx
+    m.tri_mats = move new_tm
+    m.joints = move new_j
+    m.weights = move new_w
+    m.vert_node = move new_vn
+    m.vert_skin_base = move new_vs
+    m.vert_count = vc
+    m.tri_count = ic / 3u64
+    evaluate_pose(mut m, clip_idx, time_s)
+}
+
+/// Exports a 3-tier LOD pack (LOD0=100%, LOD1=50%, LOD2=25%) into `out_dir`,
+/// then restores the model back to `active_detail`.
+pub fn export_lod_pack(
+    mut m: LoadedModel,
+    out_dir: str,
+    opts: ExportOptions,
+    clip_idx: u64,
+    time_s: f32,
+    active_detail: DetailLevel,
+    preserve_creases: bool,
+) -> u64 needs { std.sys.Fs, NativeWin } fails { LoadError } {
+    let stem = stem_of_filename(m.file_name)
+    let ext = export_format_ext(opts.format)
+    let levels = [DetailLevel.Original, DetailLevel.Lod50, DetailLevel.Lod25]
+    let suffixes = ["LOD0", "LOD1", "LOD2"]
+    let exported = 0u64
+
+    for i in 0..3u64 {
+        apply_mesh_detail(mut m, levels[i], preserve_creases, clip_idx, time_s)?
+        let dst = "${out_dir}/${stem}_${suffixes[i]}.${ext}"
+        export_loaded_model(m, dst, opts)?
+        exported = exported + 1u64
+    }
+
+    // Restore user's currently selected detail level in the viewport
+    apply_mesh_detail(mut m, active_detail, preserve_creases, clip_idx, time_s)?
+    exported
+}
+
+@derive(Copy, Eq)
+pub enum ExportFormat {
+    Glb
+    Gltf
+    Obj
+    Stl
+    Ply
+    GlbGz
+}
+
+@derive(Copy)
+pub struct ExportOptions {
+    pub format: ExportFormat = .Glb
+    pub include_anim: bool = true
+    pub use_draco: bool = false
+    pub scale: f32 = 1.0
+    pub ground_center: bool = false
+}
+
+pub fn export_format_id(fmt: ExportFormat) -> i32 {
+    match fmt {
+        .Glb => 0
+        .Gltf => 1
+        .Obj => 2
+        .Stl => 3
+        .Ply => 4
+        .GlbGz => 5
+    }
+}
+
+pub fn export_format_ext(fmt: ExportFormat) -> str {
+    match fmt {
+        .Glb => "glb"
+        .Gltf => "gltf"
+        .Obj => "obj"
+        .Stl => "stl"
+        .Ply => "ply"
+        .GlbGz => "glb.gz"
+    }
+}
+
+pub fn export_format_name(fmt: ExportFormat) -> str {
+    match fmt {
+        .Glb => "GLB"
+        .Gltf => "glTF"
+        .Obj => "OBJ"
+        .Stl => "STL"
+        .Ply => "PLY"
+        .GlbGz => "GLB.GZ"
+    }
+}
+
+pub fn export_format_is_gltf(fmt: ExportFormat) -> bool {
+    match fmt {
+        .Glb | .Gltf | .GlbGz => true
+        _ => false
+    }
+}
+
+pub fn stem_of_filename(name: str) -> str {
+    let n = name.len()
+    // Handle double extension .glb.gz / .gltf.gz cleanly
+    let work_end = n
+    if n > 3u64 && name.byte(n - 3u64) == 46u8 {
+        let b1 = name.byte(n - 2u64)
+        let b2 = name.byte(n - 1u64)
+        if (b1 == 103u8 || b1 == 71u8) && (b2 == 122u8 || b2 == 90u8) {
+            work_end = n - 3u64
+        }
+    }
+    let last_dot: i64 = -1
+    for i in 0..work_end {
+        if name.byte(i) == 46u8 { last_dot = i.to_i64() }
+    }
+    if last_dot > 0 { name[0u64..last_dot.to_u64()].clone() } else { name[0u64..work_end].clone() }
+}
+
+pub fn split_newline_paths(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let n = text.len()
+    let start = 0u64
+    for i in 0..n {
+        let b = text.byte(i)
+        if b == 10u8 || b == 13u8 {
+            if i > start { out.push(text[start..i].clone()) }
+            start = i + 1u64
+        }
+    }
+    if start < n { out.push(text[start..n].clone()) }
+    out
+}
+
+priv fn read_exp_error(fallback: str) -> str needs { NativeWin } {
+    let buf = Vec.filled<u8>(512u64, 0u8)
+    let sl = buf.items.slice_mut(0u64, 512u64)
+    let n = NativeWin.exp_last_error(mut sl)
+    if n <= 0 { return fallback.clone() }
+    try { std.text.from_utf8_slice(buf.view_of()[0u64..n.to_u64()])? } catch { _ => fallback.clone() }
+}
+
+priv fn stage_gltf_scene_for_export(m: LoadedModel) needs { NativeWin } {
+    NativeWin.exp_scene_clear()
+    let nodes = m.nodes.view_of()
+    for i in 0..nodes.len() {
+        let nd = nodes[i]
+        let mat_vec: Vec<f32> = Vec.with_capacity<f32>(16u64)
+        for k in 0..16u64 { mat_vec.push(nd.base_matrix[k]) }
+        let ch_u32: Vec<u32> = Vec.with_capacity<u32>(nd.children.len())
+        let kids = nd.children.view_of()
+        for c in 0..kids.len() { ch_u32.push(kids[c].to_u32()) }
+        NativeWin.exp_scene_add_node(
+            if nd.has_matrix { 1 } else { 0 },
+            mat_vec.view_of(),
+            nd.tx, nd.ty, nd.tz,
+            nd.qx, nd.qy, nd.qz, nd.qw,
+            nd.sx, nd.sy, nd.sz,
+            ch_u32.view_of(),
+        )
+    }
+
+    let roots_u32: Vec<u32> = Vec.with_capacity<u32>(m.root_nodes.len())
+    for r in 0..m.root_nodes.len() { roots_u32.push(m.root_nodes[r].to_u32()) }
+    NativeWin.exp_scene_set_roots(roots_u32.view_of())
+
+    let skins = m.skins.view_of()
+    for si in 0..skins.len() {
+        let sk = skins[si]
+        let j_u32: Vec<u32> = Vec.with_capacity<u32>(sk.joints.len())
+        let js = sk.joints.view_of()
+        for j in 0..js.len() { j_u32.push(js[j].to_u32()) }
+        NativeWin.exp_scene_add_skin(j_u32.view_of(), sk.inv_bind.view_of(), sk.joint_base)
+    }
+
+    let anims = m.animations.view_of()
+    for ai in 0..anims.len() {
+        let cl = anims[ai]
+        let nb = std.bytes.of_str(cl.name)
+        let cid = NativeWin.exp_scene_add_clip(nb.view_of())
+        if cid < 0 { continue }
+        let chs = cl.channels.view_of()
+        for ci in 0..chs.len() {
+            let ch = chs[ci]
+            NativeWin.exp_scene_add_channel(
+                cid.to_u32(),
+                ch.target_node.to_u32(),
+                ch.path.to_u32(),
+                ch.interp.to_u32(),
+                ch.times.view_of(),
+                ch.values.view_of(),
+            )
+        }
+    }
+}
+
+/// Exports a currently loaded 3D model to the specified path and format.
+pub fn export_loaded_model(m: LoadedModel, out_path: str, opts: ExportOptions) needs { std.sys.Fs, NativeWin } fails { LoadError } {
+    let is_gltf_out = export_format_is_gltf(opts.format)
+    let want_anim = is_gltf_out && opts.include_anim && (m.is_fbx_live || m.nodes.len() > 0u64)
+
+    if want_anim && !m.is_fbx_live {
+        stage_gltf_scene_for_export(m)
+    } else {
+        NativeWin.exp_scene_clear()
+    }
+
+    let is_gz = opts.format == .GlbGz
+    let native_fmt: i32 = match opts.format {
+        .Glb | .GlbGz => 0
+        .Gltf => 1
+        .Obj => 2
+        .Stl => 3
+        .Ply => 4
+    }
+    let write_path = if is_gz { "${out_path}.tmp.glb" } else { out_path.clone() }
+    let pbytes = std.bytes.of_str(write_path)
+
+    let ok = NativeWin.export_model(
+        pbytes.view_of(),
+        native_fmt,
+        if want_anim { 1 } else { 0 },
+        if is_gltf_out && opts.use_draco { 1 } else { 0 },
+        if m.is_fbx_live { 1 } else { 0 },
+        opts.scale,
+        if opts.ground_center { 1 } else { 0 },
+        m.positions.view_of(),
+        m.normals.view_of(),
+        m.rest_positions.view_of(),
+        m.rest_normals.view_of(),
+        m.uvs.view_of(),
+        m.indices.view_of(),
+        m.tri_mats.view_of(),
+        m.mat_data.view_of(),
+        m.mat_tex.view_of(),
+        m.joints.view_of(),
+        m.weights.view_of(),
+        m.vert_node.view_of(),
+        m.vert_skin_base.view_of(),
+    )
+    NativeWin.exp_scene_clear()
+
+    if ok == 0 {
+        fail LoadError { detail: read_exp_error("Export failed: $out_path") }
+    }
+
+    if is_gz {
+        defer { std.sys.Fs.remove(write_path) ?? () }
+        let raw_glb = try { std.sys.Fs.read(write_path)? } catch {
+            std.sys.IoError { .. } => fail LoadError { detail: "Cannot read temporary GLB for Gzip" }
+        }
+        let gz = std.compress.gzip.compress(raw_glb.view_of())
+        try { std.sys.Fs.write(out_path, gz)? } catch {
+            std.sys.IoError { .. } => fail LoadError { detail: "Cannot write Gzip output: $out_path" }
+        }
+    }
+}
+
+pub struct BatchResult {
+    pub ok_count: u64
+    pub fail_count: u64
+    pub last_error: str
+}
+
+/// Converts a list of 3D model files into `out_dir` using `opts`, optional LOD/Detail, and optional Texture Resize.
+pub fn batch_convert_files(
+    paths: [str],
+    out_dir: str,
+    opts: ExportOptions,
+    detail: DetailLevel,
+    preserve_creases: bool,
+    tex_preset: TexResizePreset,
+    tex_allow_upscale: bool,
+) -> BatchResult needs { std.sys.Fs, NativeWin } {
+    let ok_n = 0u64
+    let fail_n = 0u64
+    let last_err = ""
+    let ext = export_format_ext(opts.format)
+
+    for i in 0..paths.len() {
+        let src = paths[i]
+        try {
+            let m = load_gltf_or_glb(src)?
+            if detail != .Original {
+                apply_mesh_detail(mut m, detail, preserve_creases, 0u64, 0.0)?
+            }
+            if tex_preset != .Original && m.tex_infos.len() > 0u64 {
+                apply_tex_resize(mut m, -1, tex_preset, tex_allow_upscale)
+            }
+            let stem = stem_of_filename(m.file_name)
+            let dst = "${out_dir}/${stem}.${ext}"
+            export_loaded_model(m, dst, opts)?
+            ok_n = ok_n + 1u64
+        } catch {
+            LoadError { detail } => {
+                fail_n = fail_n + 1u64
+                last_err = move detail
+            }
+        }
+    }
+
+    BatchResult { ok_count: ok_n, fail_count: fail_n, last_error: last_err }
+}
