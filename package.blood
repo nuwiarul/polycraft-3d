@@ -22,6 +22,7 @@
             c_flags: ["-std=c23", "-O2", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DUNICODE", "-D_UNICODE"]
             lib_dirs: ["vendor/lib/windows"]
             libs: ["formats", "draco_shim", "draco", "codecs", "webpdecoder", "user32", "shell32", "comdlg32", "comctl32", "ole32"]
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
         }
         macos: Link {
             c_sources: ["native_macos.m"]
