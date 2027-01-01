@@ -52,8 +52,13 @@ cmake -S "$WORK/draco" -B "$WORK/draco-build" \
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -DBUILD_SHARED_LIBS=OFF \
     -DDRACO_TESTS=OFF
-cmake --build "$WORK/draco-build" --target draco -j "$JOBS"
-cp "$WORK/draco-build/libdraco.a" "$OUT_DIR/libdraco.a"
+cmake --build "$WORK/draco-build" --target draco_static -j "$JOBS"
+DRACO_LIB="$(find "$WORK/draco-build" -name 'libdraco.a' -type f | head -n 1)"
+if [[ -z "$DRACO_LIB" ]]; then
+    cmake --build "$WORK/draco-build" -j "$JOBS"
+    DRACO_LIB="$(find "$WORK/draco-build" -name 'libdraco.a' -type f | head -n 1)"
+fi
+cp "$DRACO_LIB" "$OUT_DIR/libdraco.a"
 
 "$CXX" -c -O2 -DNDEBUG -fPIC -std=c++17 \
     -I"$WORK/draco/src" -I"$WORK/draco-build" \
@@ -102,7 +107,8 @@ cmake -S "$WORK/libwebp" -B "$WORK/libwebp-build" \
     -DWEBP_BUILD_WEBPMUX=OFF \
     -DWEBP_BUILD_EXTRAS=OFF
 cmake --build "$WORK/libwebp-build" --target webpdecoder -j "$JOBS"
-cp "$WORK/libwebp-build/libwebpdecoder.a" "$OUT_DIR/libwebpdecoder.a"
+WEBP_LIB="$(find "$WORK/libwebp-build" -name 'libwebpdecoder.a' -type f | head -n 1)"
+cp "$WEBP_LIB" "$OUT_DIR/libwebpdecoder.a"
 
 # Archive codecs_shim + meshopt codecs + basisu + zstd -> libcodecs.a
 "$CXX" -c -O2 -DNDEBUG -fPIC -std=c++17 \
